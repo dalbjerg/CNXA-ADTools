@@ -1,26 +1,88 @@
-# ADSync - Windows x64
+# ADSync – Remote Microsoft Entra Connect Delta Sync
 
-# 
+ADSync is a lightweight Windows x64 utility that triggers a delta synchronization on a remote Microsoft Entra Connect (formerly Azure AD Connect) server. It is designed for administrators who want to synchronize recent Active Directory changes without opening a Remote Desktop session on the synchronization server.
 
-# Place ADSync.exe and ADSync.config.json in the same directory.
+## Features
 
-# Edit Server in ADSync.config.json to match the Entra Connect server (FQDN or hostname).
+- Trigger a delta sync from a Windows workstation.
+- Uses the current Windows account via PowerShell Remoting.
+- No credentials stored in the configuration file.
+- Displays the remote response, success, warnings and errors.
+- Keeps the console open until Enter is pressed.
+- Native executable launcher; no separate PowerShell script is required at runtime.
 
-# Double-click ADSync.exe. It uses the current Windows account and Windows PowerShell Remoting.
+## Download and setup
 
-# The window shows the remote response and stays open until Enter is pressed.
+1. Download [ADSync.exe](ADSync.exe?raw=true) and [ADSync.config.json](ADSync.config.json?raw=true).
+2. Place both files in the same folder.
+3. Edit the JSON file and replace the example server name with your Entra Connect server hostname or FQDN.
 
-# Success means the sync cycle was accepted, not that synchronization has completed.
+```json
+{
+  "Server": "adconnect.example.com"
+}
+```
 
-# 
+4. Save the configuration and double-click `ADSync.exe`.
+5. Review the result and press Enter to close the window.
 
-# Prerequisites: Windows PowerShell 5.1, WinRM connectivity, remote session permissions,
+A successful response means the synchronization request was accepted, not that synchronization has completed.
 
-# and permission to run Start-ADSyncSyncCycle on the Entra Connect server.
+## Requirements
 
-# Source.ps1 is provided for inspection only and is embedded in the executable.
+- Windows x64 workstation with Windows PowerShell 5.1.
+- Microsoft Entra Connect Sync server with the ADSync PowerShell module installed.
+- Network connectivity and PowerShell Remoting (WinRM) configured on the server.
+- The current Windows user must be authorized to establish a remote PowerShell session and run the synchronization command.
 
-# The executable is unsigned and has not been runtime-tested on Windows.
+The tool does not grant additional privileges. Use delegated permissions where possible.
 
-# 
+## How it works
 
+The executable launches Windows PowerShell with an embedded script. The script reads the JSON configuration and runs the following commands on the remote server using `Invoke-Command`:
+
+```powershell
+Import-Module ADSync
+Start-ADSyncSyncCycle -PolicyType Delta
+```
+
+Only delta synchronization is triggered; the tool does not perform a full synchronization or verify completion.
+
+## Troubleshooting
+
+From Windows PowerShell on the workstation, test connectivity to your server:
+
+```powershell
+Test-WSMan -ComputerName adconnect.example.com
+```
+
+If the connection fails, check DNS, firewall rules and WinRM configuration. If access is denied, verify remote session and ADSync permissions. If the synchronization request fails, check the returned error and the synchronization scheduler on the server.
+
+## Source code and building
+
+The [Source](Source/) directory contains:
+
+| File | Purpose |
+| --- | --- |
+| [ADSync.ps1](Source/ADSync.ps1) | Embedded PowerShell logic |
+| [ADSync.c](Source/ADSync.c) | Native Windows launcher |
+| [Build.ps1](Source/Build.ps1) | Build script |
+| [ADSync.config.json](Source/ADSync.config.json) | Example configuration |
+
+Install Visual Studio Build Tools with Desktop development with C++ and the Windows SDK. Open an x64 Native Tools Command Prompt, navigate to the Source directory and run:
+
+```powershell
+powershell.exe -NoProfile -File .\Build.ps1
+```
+
+The build produces `ADSync.exe` in the Source directory. See the [source documentation](Source/README.md) for additional build and provenance details.
+
+The PowerShell code was extracted from the original executable; the C launcher was reconstructed. The reconstructed build has not been validated on Windows, and binary-identical output is not guaranteed. The distributed executable is unsigned.
+
+## License and contributions
+
+See [LICENSE](LICENSE). Bug reports and improvements are welcome through [GitHub Issues](https://github.com/dalbjerg/CNXA-ADTools/issues) and pull requests.
+
+Use only in authorized environments. Test before production deployment.
+
+[Back to CNXA-ADTools](../)
