@@ -1,3 +1,4 @@
 {
-  "Server": "ServerName"
+  "Server": "ServerName",
+  "ReplicateAD": true
 }

@@ -6,31 +6,29 @@ try {
     $server = [string]$config.Server
     if ($server -notmatch '^[a-zA-Z0-9][a-zA-Z0-9.-]*$') { throw 'Invalid or missing Server in ADSync.config.json.' }
     Write-Host "Connecting to $server using $env:USERDOMAIN\$env:USERNAME ..." -ForegroundColor Cyan
-    Write-Host '[1/2] Replicating Active Directory from this workstation ...' -ForegroundColor Cyan
-    Import-Module ActiveDirectory -ErrorAction Stop
-    $forest = Get-ADForest -ErrorAction Stop
-    $controllers = @(foreach ($domain in $forest.Domains) {
-        Get-ADDomainController -Filter * -Server $domain -ErrorAction Stop
-    })
-    if ($controllers.Count -eq 0) { throw 'No domain controllers found.' }
-    $repadmin = (Get-Command repadmin.exe -ErrorAction Stop).Source
-    foreach ($dc in ($controllers | Sort-Object HostName -Unique)) {
-        Write-Host "Replicating $($dc.HostName) ..." -ForegroundColor Cyan
-        $output = & $repadmin /syncall $dc.HostName /A /e /d /a 2>&1
-        $exitCode = $LASTEXITCODE
-        $output | Out-Host
-        if ($exitCode -ne 0) {
-            throw "AD replication failed on $($dc.HostName) (exit code $exitCode). Delta sync cancelled."
-        }
+    $replicateAD = $true
+    if ($config.PSObject.Properties['ReplicateAD']) {
+        if ($config.ReplicateAD -isnot [bool]) { throw 'ReplicateAD must be a JSON boolean (true or false).' }
+        $replicateAD = $config.ReplicateAD
     }
-    foreach ($dc in $controllers) {
-        $failures = @(Get-ADReplicationFailure -Target $dc.HostName -Scope Server -ErrorAction Stop)
-        if ($failures.Count -gt 0) {
-            $failures | Format-Table -AutoSize | Out-Host
-            throw "AD replication failures reported on $($dc.HostName). Delta sync cancelled."
+    if ($replicateAD) {
+        Write-Host '[1/2] Replicating Active Directory ...' -ForegroundColor Cyan
+        Import-Module ActiveDirectory -ErrorAction Stop
+        $forest = Get-ADForest -ErrorAction Stop
+        $repadmin = (Get-Command repadmin.exe -ErrorAction Stop).Source
+        foreach ($domain in $forest.Domains) {
+            $ad = Get-ADDomain -Identity $domain -Server $domain -ErrorAction Stop
+            $pdc = $ad.PDCEmulator
+            Write-Host "Replicating $domain via $pdc ..." -ForegroundColor Cyan
+            & $repadmin /syncall $pdc $ad.DistinguishedName /e /a /q
+            if ($LASTEXITCODE -ne 0) { throw "AD replication failed on $pdc. Delta sync cancelled." }
+            & $repadmin /syncall $pdc $ad.DistinguishedName /e /a /q /P
+            if ($LASTEXITCODE -ne 0) { throw "AD outbound replication failed on $pdc. Delta sync cancelled." }
         }
+    } else {
+        Write-Host '[1/2] AD replication skipped (ReplicateAD=false).' -ForegroundColor Yellow
     }
-    Write-Host '[2/2] AD replication checks passed. Starting Entra Connect delta sync ...' -ForegroundColor Green
+    Write-Host '[2/2] Starting Entra Connect delta sync ...' -ForegroundColor Cyan
     $result = Invoke-Command -ComputerName $server -ErrorAction Stop -ScriptBlock {
         $ErrorActionPreference = 'Stop'
         Import-Module ADSync -ErrorAction Stop

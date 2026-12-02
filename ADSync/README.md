@@ -12,11 +12,11 @@ ADSync is a lightweight Windows x64 utility that triggers a delta synchronizatio
 - Native executable launcher; no separate PowerShell script is required at runtime.
 
 > [!IMPORTANT]
-> **RSAT Active Directory Domain Services Tools must be installed on the Windows workstation before running ADSync.exe.** See the installation command below.
+> **RSAT Active Directory Domain Services Tools must be installed on the Windows workstation when AD replication is enabled (the default). Set ReplicateAD to false to skip this requirement.** See the installation command below.
 
 ## Install RSAT
 
-Before using ADSync, open Windows PowerShell as an administrator on the workstation and install the Active Directory Domain Services tools:
+When using AD replication (enabled by default), open Windows PowerShell as an administrator on the workstation and install the Active Directory Domain Services tools:
 
 ```powershell
 Add-WindowsCapability -Online -Name Rsat.ActiveDirectory.DS-LDS.Tools~~~~0.0.1.0
@@ -29,7 +29,7 @@ Get-Module -ListAvailable ActiveDirectory
 Get-Command repadmin.exe
 ```
 
-RSAT installation requires local administrator privileges. Running ADSync requires sufficient AD replication and remote Entra Connect synchronization permissions, as well as network connectivity to the domain controllers and Entra Connect server. The existing JSON configuration is unchanged.
+RSAT installation requires local administrator privileges. Running ADSync requires sufficient AD replication and remote Entra Connect synchronization permissions, as well as network connectivity to the domain controllers and Entra Connect server. Existing JSON files remain compatible; omitting ReplicateAD enables AD replication. When false, RSAT and AD replication permissions are not required.
 
 ## Download and setup
 
@@ -39,7 +39,8 @@ RSAT installation requires local administrator privileges. Running ADSync requir
 
 ```json
 {
-  "Server": "adconnect.example.com"
+  "Server": "adconnect.example.com",
+  "ReplicateAD": true
 }
 ```
 
@@ -51,7 +52,7 @@ A successful response means the synchronization request was accepted, not that s
 ## Requirements
 
 - Windows x64 workstation with Windows PowerShell 5.1.
-- **RSAT Active Directory Domain Services Tools (required):** ActiveDirectory PowerShell module and `repadmin.exe`.
+- **RSAT Active Directory Domain Services Tools (required when ReplicateAD is true or omitted):** ActiveDirectory PowerShell module and `repadmin.exe`.
 - Network access to the domain controllers and sufficient AD replication permissions.
 - Microsoft Entra Connect Sync server with the ADSync PowerShell module installed.
 - Network connectivity and PowerShell Remoting (WinRM) configured on the server.
@@ -109,10 +110,11 @@ Use only in authorized environments. Test before production deployment.
 
 [Back to CNXA-ADTools](../)
 
-## AD replication (updated source)
+## AD replication
 
-Before triggering Entra Connect, the updated PowerShell source discovers domain controllers in all domains of the workstation's current AD forest, runs `repadmin /syncall <DC> /A /e /d /a` for each controller, and checks reported replication failures. If discovery, replication or the failure checks fail, the delta sync is cancelled.
+By default, ADSync discovers the domains in the current AD forest and uses each domain's PDC emulator to perform two quiet replication passes for the domain naming context: inbound, followed by outbound. Cross-site replication is included. This avoids repeating a forest-wide synchronization on every DC and skips the additional per-DC ADWS failure query. A nonzero repadmin exit code cancels the delta sync. This triggers replication along the existing topology; it does not independently verify every DC has converged.
 
-The workstation needs RSAT Active Directory Domain Services tools (ActiveDirectory module and repadmin.exe), connectivity to the forest's domain controllers and sufficient permissions for AD replication, in addition to the existing Entra Connect remoting permissions. This assumes the workstation's forest is the forest intended for synchronization; separate forests are not automatically discovered. Forest-wide replication may take time and generate cross-site traffic.
+Set `"ReplicateAD": false` in the JSON file to skip replication and run only Entra Connect delta sync. If the setting is absent, it defaults to true. Use a JSON boolean, not a quoted string.
 
-**Build status:** The updated Windows x64 executable is distributed in the ADSync directory. It has been cross-compiled and its embedded script verified, but has not been runtime-tested on Windows or against a live AD forest.
+**Build status:** Windows x64 executable cross-compiled; embedded PowerShell checked. Not runtime-tested against Windows or a live AD forest.
+

@@ -1,3 +1,4 @@
 {
-  "Server": "adconnect.example.com"
+  "Server": "adconnect.example.com",
+  "ReplicateAD": true
 }
