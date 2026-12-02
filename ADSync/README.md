@@ -11,6 +11,26 @@ ADSync is a lightweight Windows x64 utility that triggers a delta synchronizatio
 - Keeps the console open until Enter is pressed.
 - Native executable launcher; no separate PowerShell script is required at runtime.
 
+> [!IMPORTANT]
+> **RSAT Active Directory Domain Services Tools must be installed on the Windows workstation before running ADSync.exe.** See the installation command below.
+
+## Install RSAT
+
+Before using ADSync, open Windows PowerShell as an administrator on the workstation and install the Active Directory Domain Services tools:
+
+```powershell
+Add-WindowsCapability -Online -Name Rsat.ActiveDirectory.DS-LDS.Tools~~~~0.0.1.0
+```
+
+Verify the required module and executable are available:
+
+```powershell
+Get-Module -ListAvailable ActiveDirectory
+Get-Command repadmin.exe
+```
+
+RSAT installation requires local administrator privileges. Running ADSync requires sufficient AD replication and remote Entra Connect synchronization permissions, as well as network connectivity to the domain controllers and Entra Connect server. The existing JSON configuration is unchanged.
+
 ## Download and setup
 
 1. Download [ADSync.exe](ADSync.exe?raw=true) and [ADSync.config.json](ADSync.config.json?raw=true).
@@ -31,6 +51,8 @@ A successful response means the synchronization request was accepted, not that s
 ## Requirements
 
 - Windows x64 workstation with Windows PowerShell 5.1.
+- **RSAT Active Directory Domain Services Tools (required):** ActiveDirectory PowerShell module and `repadmin.exe`.
+- Network access to the domain controllers and sufficient AD replication permissions.
 - Microsoft Entra Connect Sync server with the ADSync PowerShell module installed.
 - Network connectivity and PowerShell Remoting (WinRM) configured on the server.
 - The current Windows user must be authorized to establish a remote PowerShell session and run the synchronization command.
@@ -94,20 +116,3 @@ Before triggering Entra Connect, the updated PowerShell source discovers domain 
 The workstation needs RSAT Active Directory Domain Services tools (ActiveDirectory module and repadmin.exe), connectivity to the forest's domain controllers and sufficient permissions for AD replication, in addition to the existing Entra Connect remoting permissions. This assumes the workstation's forest is the forest intended for synchronization; separate forests are not automatically discovered. Forest-wide replication may take time and generate cross-site traffic.
 
 **Build status:** The updated Windows x64 executable is distributed in the ADSync directory. It has been cross-compiled and its embedded script verified, but has not been runtime-tested on Windows or against a live AD forest.
-
-## Install RSAT
-
-Before using ADSync, open Windows PowerShell as an administrator on the workstation and install the Active Directory Domain Services tools:
-
-```powershell
-Add-WindowsCapability -Online -Name Rsat.ActiveDirectory.DS-LDS.Tools~~~~0.0.1.0
-```
-
-Verify the required module and executable are available:
-
-```powershell
-Get-Module -ListAvailable ActiveDirectory
-Get-Command repadmin.exe
-```
-
-RSAT installation requires local administrator privileges. Running ADSync requires sufficient AD replication and remote Entra Connect synchronization permissions, as well as network connectivity to the domain controllers and Entra Connect server. The existing JSON configuration is unchanged.
