@@ -86,3 +86,11 @@ See [LICENSE](LICENSE). Bug reports and improvements are welcome through [GitHub
 Use only in authorized environments. Test before production deployment.
 
 [Back to CNXA-ADTools](../)
+
+## AD replication (updated source)
+
+Before triggering Entra Connect, the updated PowerShell source discovers domain controllers in all domains of the workstation's current AD forest, runs `repadmin /syncall <DC> /A /e /d /a` for each controller, and checks reported replication failures. If discovery, replication or the failure checks fail, the delta sync is cancelled.
+
+The workstation needs RSAT Active Directory Domain Services tools (ActiveDirectory module and repadmin.exe), connectivity to the forest's domain controllers and sufficient permissions for AD replication, in addition to the existing Entra Connect remoting permissions. This assumes the workstation's forest is the forest intended for synchronization; separate forests are not automatically discovered. Forest-wide replication may take time and generate cross-site traffic.
+
+**Build status:** The executable currently distributed in the ADSync directory is the previous version. Rebuild using Source/Build.ps1 (or Build.ps1 when in Source) to embed the updated script. The new replication workflow has not been tested against a live AD forest.
