@@ -1,4 +1,4 @@
-# CNXA-ADTools
+# Connexa-ADTools
 
 A growing collection of tools and scripts for IT administrators working with Microsoft Active Directory, Microsoft Entra ID and hybrid identity environments.
 
@@ -6,9 +6,9 @@ The goal is to simplify everyday administration, automate repetitive tasks and p
 
 ## Available tools
 
-| Tool | Description | Documentation |
-| --- | --- | --- |
-| ADSync | Trigger a delta synchronization on a remote Microsoft Entra Connect (formerly Azure AD Connect) server without signing in to the server interactively. | [ADSync](ADSync/) |
+|Tool|Description|Documentation|
+|-|-|-|
+|ADSync|Trigger a delta synchronization on a remote Microsoft Entra Connect (formerly Azure AD Connect) server without signing in to the server interactively.|[ADSync](ADSync/)|
 
 ## Getting started
 
@@ -27,3 +27,4 @@ See the license supplied with each individual tool. ADSync is distributed under 
 These tools are provided as-is, without warranty. Review the source code and test in a non-production environment before deployment. Use only with appropriate authorization.
 
 This project is not affiliated with or endorsed by Microsoft.
+
