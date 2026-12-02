@@ -8,7 +8,7 @@ The goal is to simplify everyday administration, automate repetitive tasks and p
 
 |Tool|Description|Documentation|
 |-|-|-|
-|ADSync|Trigger a delta synchronization on a remote Microsoft Entra Connect (formerly Azure AD Connect) server without signing in to the server interactively.|[ADSync](ADSync/)|
+|ADSync|Replicate Active Directory before triggering a delta synchronization on a remote Microsoft Entra Connect (formerly Azure AD Connect) server without signing in to the server interactively.|[ADSync](ADSync/)|
 
 ## Getting started
 
