@@ -12,7 +12,7 @@ The goal is to simplify everyday administration, automate repetitive tasks and p
 
 ## Getting started
 
-Each tool has its own directory containing documentation, configuration examples, source code and, where available, a compiled executable. Review the requirements and configuration instructions for the individual tool before use.
+Each tool has its own directory containing documentation, configuration examples, source code and, where available, a compiled executable. Review the requirements and configuration instructions for the individual tool before use. ADSync requires RSAT Active Directory Domain Services Tools on the Windows workstation; see the [ADSync installation instructions](ADSync/#install-rsat).
 
 ## Contributions
 
