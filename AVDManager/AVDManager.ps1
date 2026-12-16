@@ -147,12 +147,13 @@ $split.Dock='Fill'; $split.Orientation='Horizontal'; $split.SplitterWidth=7
 $split.Size=New-Object Drawing.Size(1100,550); $split.SplitterDistance=280
 $split.Panel1MinSize=140; $split.Panel2MinSize=140
 $upperBar=New-Object Windows.Forms.Panel; $upperBar.Dock='Top'; $upperBar.Height=44
-$summary=New-Label 'Sessions' 12 10 580 30
+$summary=New-Label 'Sessions' 12 10 540 30
 $summary.Font=New-Object Drawing.Font('Segoe UI',11,[Drawing.FontStyle]::Bold)
-$logoff=New-Button 'Log off session' 590 5 145
-$filterLabel=New-Label 'Search' 750 11 55 25
-$filter=New-Object Windows.Forms.TextBox; $filter.Location=New-Object Drawing.Point(805,9); $filter.Width=115
-$upperBar.Controls.AddRange(@($summary,$logoff,$filterLabel,$filter))
+$disconnect=New-Button 'Disconnect session' 560 5 170
+$logoff=New-Button 'Log off session' 740 5 145
+$filterLabel=New-Label 'Search' 900 11 55 25
+$filter=New-Object Windows.Forms.TextBox; $filter.Location=New-Object Drawing.Point(955,9); $filter.Width=180
+$upperBar.Controls.AddRange(@($summary,$disconnect,$logoff,$filterLabel,$filter))
 $sessionGrid=New-Grid
 Add-Column $sessionGrid User 'User' 145 ([string])
 Add-Column $sessionGrid Host 'Session host' 105 ([string])
@@ -278,7 +279,9 @@ function Update-Buttons {
     $refresh.Enabled=(-not $busy)
     $group.Enabled=(-not $busy)
     $reload.Enabled=(-not $busy -and -not $Demo); $edit.Enabled=(-not $Demo)
-    $logoff.Enabled=(-not $busy -and -not $Demo -and $session -and $session.Session.LogonToken -gt 0 -and $session.Session.Sid)
+    $validSession=(-not $busy -and -not $Demo -and $session -and $session.Session.LogonToken -gt 0 -and $session.Session.Sid)
+    $logoff.Enabled=$validSession
+    $disconnect.Enabled=($validSession -and $session.Session.State -in @('Active','Connected'))
     $end.Enabled=(-not $busy -and -not $Demo -and $session -and $app -and $app.CanEnd)
     $liveButton.Enabled=($script:live -or -not $busy)
     $liveButton.Text=if($script:live){'Pause live'}else{'Start live'}
@@ -458,7 +461,7 @@ $timer.Add_Tick({
         } finally { $w.PS.Dispose() }
         $script:nextRefresh=[datetime]::UtcNow.AddSeconds($script:config.RefreshSeconds)
         if ($w.Mode -eq 'Close') {$script:connectionsOpen=$false}
-        if ($w.Mode -in @('Logoff','EndProcess')) { Refresh-Snapshot }
+        if ($w.Mode -in @('Logoff','Disconnect','EndProcess')) { Refresh-Snapshot }
         Update-Buttons
     }
     if (-not $script:work -and $script:closePending) {
@@ -513,18 +516,26 @@ function Start-Action([string]$Action) {
     $p=Selected-Tag $appGrid; $s=$row.Session
     $target=@{SessionId=$s.SessionId;User=$s.User;Sid=$s.Sid;LogonToken=$s.LogonToken}
     $description="User: $($s.User)`r`nServer: $($row.Host)`r`nSession ID: $($s.SessionId)"
+    $notice='Unsaved work may be lost.'
     if($Action -eq 'EndProcess') {
         if(-not $p -or -not $p.CanEnd){return}
         $target.Pid=$p.Pid; $target.StartToken=$p.StartToken
         $description+="`r`nProcess: $($p.Name) (PID $($p.Pid))"
         $verb='Force end this process'
-    } else { $verb='Log off this session' }
+    } elseif ($Action -eq 'Disconnect') {
+        if ($s.State -notin @('Active','Connected')) { return }
+        $verb='Disconnect this session'
+        $notice='This disconnects the user without logging off. Apps remain running, subject to the server session time-limit policy.'
+    } elseif ($Action -eq 'Logoff') {
+        $verb='Log off this session'
+    } else { return }
     Pause-Live
-    if([Windows.Forms.MessageBox]::Show("$verb ?`r`n`r`n$description`r`n`r`nUnsaved work may be lost.",'Confirm administrative action','YesNo','Warning','Button2') -eq 'Yes') {
+    if([Windows.Forms.MessageBox]::Show("$verb ?`r`n`r`n$description`r`n`r`n$notice",'Confirm administrative action','YesNo','Warning','Button2') -eq 'Yes') {
         $script:closePending=$false
         Start-Work $Action @($row.Host) $target
     }
 }
+$disconnect.Add_Click({Start-Action 'Disconnect'})
 $logoff.Add_Click({Start-Action 'Logoff'})
 $end.Add_Click({Start-Action 'EndProcess'})
 $form.Add_Shown({

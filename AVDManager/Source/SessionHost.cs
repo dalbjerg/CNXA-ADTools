@@ -39,6 +39,8 @@ namespace Cnxa.Avd {
         private static extern void WTSFreeMemory(IntPtr buffer);
         [DllImport("wtsapi32.dll", SetLastError=true)]
         private static extern bool WTSLogoffSession(IntPtr server, int sessionId, bool wait);
+        [DllImport("wtsapi32.dll", SetLastError=true)]
+        private static extern bool WTSDisconnectSession(IntPtr server, int sessionId, bool wait);
 
         public class Session {
             public int SessionId { get; set; }
@@ -222,6 +224,13 @@ namespace Cnxa.Avd {
         public static void Logoff(int id,string user,string sid,long logon) {
             Validate(id,user,sid,logon);
             if(!WTSLogoffSession(IntPtr.Zero,id,false)) throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
+        public static void Disconnect(int id,string user,string sid,long logon) {
+            var s=Validate(id,user,sid,logon);
+            if(s.State!="Active" && s.State!="Connected")
+                throw new InvalidOperationException("The selected session is no longer connected. Refresh and retry.");
+            if(!WTSDisconnectSession(IntPtr.Zero,id,true))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
         }
         public static void EndProcess(int id,string user,string sid,long logon,int pid,long start) {
             var s=Validate(id,user,sid,logon);

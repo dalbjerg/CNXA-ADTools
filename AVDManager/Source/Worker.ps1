@@ -21,6 +21,9 @@ $remote = {
     } elseif ($Operation -eq 'Logoff') {
         [Cnxa.Avd.SessionHost]::Logoff([int]$Target.SessionId,[string]$Target.User,[string]$Target.Sid,[long]$Target.LogonToken)
         [pscustomobject]@{ Payload='Logoff request accepted' }
+    } elseif ($Operation -eq 'Disconnect') {
+        [Cnxa.Avd.SessionHost]::Disconnect([int]$Target.SessionId,[string]$Target.User,[string]$Target.Sid,[long]$Target.LogonToken)
+        [pscustomobject]@{ Payload='Session disconnected' }
     } elseif ($Operation -eq 'EndProcess') {
         [Cnxa.Avd.SessionHost]::EndProcess([int]$Target.SessionId,[string]$Target.User,[string]$Target.Sid,[long]$Target.LogonToken,[int]$Target.Pid,[long]$Target.StartToken)
         [pscustomobject]@{ Payload='Process termination requested' }
