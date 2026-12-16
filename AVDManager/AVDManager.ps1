@@ -98,6 +98,8 @@ function New-Grid {
     $g.AllowUserToResizeRows=$false; $g.MultiSelect=$false; $g.SelectionMode='FullRowSelect'
     $g.RowHeadersVisible=$false; $g.BackgroundColor=[Drawing.Color]::White
     $g.BorderStyle='FixedSingle'; $g.AutoSizeColumnsMode='Fill'; $g.AutoSizeRowsMode='None'
+    # Keep header sort state outside the rows; clearing the grid must not reset it.
+    $g.Tag=[pscustomobject]@{SortColumn='';SortOrder=[Windows.Forms.SortOrder]::None}
     $g.RowTemplate.Height=28
     $g.EnableHeadersVisualStyles=$false
     $g.ColumnHeadersDefaultCellStyle.BackColor=[Drawing.Color]::FromArgb(229,236,245)
@@ -108,7 +110,7 @@ function New-Grid {
 function Add-Column($grid,$name,$header,$weight,[type]$type) {
     $col=New-Object Windows.Forms.DataGridViewTextBoxColumn
     $col.Name=$name; $col.HeaderText=$header; $col.FillWeight=$weight; $col.ValueType=$type
-    $col.SortMode='Automatic'; $col.MinimumWidth=55
+    $col.SortMode='Programmatic'; $col.MinimumWidth=55
     if ($type -eq [double]) { $col.DefaultCellStyle.Format='N1'; $col.DefaultCellStyle.NullValue='-' }
     [void]$grid.Columns.Add($col)
 }
@@ -174,6 +176,9 @@ Add-Column $appGrid Pid 'PID' 80 ([int])
 Add-Column $appGrid Cpu 'CPU %' 90 ([double])
 Add-Column $appGrid Memory 'Working set MB' 125 ([double])
 Add-Column $appGrid End 'End allowed' 80 ([string])
+$appGrid.Tag.SortColumn='Cpu'
+$appGrid.Tag.SortOrder=[Windows.Forms.SortOrder]::Descending
+$appGrid.Columns['Cpu'].HeaderCell.SortGlyphDirection=[Windows.Forms.SortOrder]::Descending
 $split.Panel2.Controls.Add($appGrid); $split.Panel2.Controls.Add($lowerBar)
 $form.Controls.Add($split); $form.Controls.Add($bottom); $form.Controls.Add($top)
 $form.Add_Shown({$split.SplitterDistance=[int]($split.Height * 0.53)})
@@ -188,24 +193,70 @@ function Session-Key($tag) {
 # Rows are rebuilt for each snapshot. Save the viewport and chosen sort before
 # the rebuild, then reapply them after restoring the selected row.
 function Get-GridViewState($grid) {
-    $sortColumn = if ($null -ne $grid.SortedColumn) { $grid.SortedColumn.Name } else { '' }
     return [pscustomobject]@{
         FirstRow = $grid.FirstDisplayedScrollingRowIndex
         HorizontalOffset = $grid.HorizontalScrollingOffset
-        SortColumn = $sortColumn
-        SortOrder = $grid.SortOrder
+        SortColumn = $grid.Tag.SortColumn
+        SortOrder = $grid.Tag.SortOrder
     }
 }
 function Restore-GridSort($grid,$view) {
-    if ($grid.Rows.Count -gt 0 -and $view.SortColumn -and
-        $view.SortOrder -ne [Windows.Forms.SortOrder]::None -and $grid.Columns.Contains($view.SortColumn)) {
+    if ($view.SortColumn -and $view.SortOrder -ne [Windows.Forms.SortOrder]::None -and $grid.Columns.Contains($view.SortColumn)) {
         $direction = if ($view.SortOrder -eq [Windows.Forms.SortOrder]::Descending) {
             [System.ComponentModel.ListSortDirection]::Descending
         } else {
             [System.ComponentModel.ListSortDirection]::Ascending
         }
-        $grid.Sort($grid.Columns[$view.SortColumn],$direction)
+        if ($grid.Rows.Count -gt 0) { $grid.Sort($grid.Columns[$view.SortColumn],$direction) }
+        foreach ($column in $grid.Columns) {
+            $column.HeaderCell.SortGlyphDirection = if ($column.Name -eq $view.SortColumn) {
+                $view.SortOrder
+            } else {
+                [Windows.Forms.SortOrder]::None
+            }
+        }
     }
+}
+function Compare-GridCells($e) {
+    $left=$e.CellValue1; $right=$e.CellValue2
+    # Compare numerical columns as numbers even if PowerShell deserialization
+    # produced a mixture of integer and floating-point values.
+    if ($null -eq $left -or $null -eq $right) {
+        $e.SortResult=if ($null -eq $left -and $null -eq $right) {0} elseif ($null -eq $left) {-1} else {1}
+    } elseif ($e.Column.ValueType -eq [double] -or $e.Column.ValueType -eq [int]) {
+        $e.SortResult=([double]$left).CompareTo([double]$right)
+    } elseif ($e.Column.Name -eq 'Idle') {
+        $a=[timespan]::Zero; $b=[timespan]::Zero
+        $parsedA=[timespan]::TryParseExact([string]$left,'d\.hh\:mm\:ss',[Globalization.CultureInfo]::InvariantCulture,[ref]$a)
+        $parsedB=[timespan]::TryParseExact([string]$right,'d\.hh\:mm\:ss',[Globalization.CultureInfo]::InvariantCulture,[ref]$b)
+        $e.SortResult=if ($parsedA -and $parsedB) {$a.CompareTo($b)} elseif ($parsedA) {1} elseif ($parsedB) {-1} else {0}
+    } else {
+        $e.SortResult=[string]::Compare([string]$left,[string]$right,[StringComparison]::CurrentCultureIgnoreCase)
+    }
+    $e.Handled=$true
+}
+function Sort-GridByHeader($grid,$e) {
+    if ($e.ColumnIndex -lt 0 -or $e.Button -ne [Windows.Forms.MouseButtons]::Left) { return }
+    $column=$grid.Columns[$e.ColumnIndex]
+    $state=$grid.Tag
+    $direction=if ($state.SortColumn -eq $column.Name -and $state.SortOrder -eq [Windows.Forms.SortOrder]::Ascending) {
+        [Windows.Forms.SortOrder]::Descending
+    } else {
+        [Windows.Forms.SortOrder]::Ascending
+    }
+    $state.SortColumn=$column.Name
+    $state.SortOrder=$direction
+    $view=Get-GridViewState $grid
+    $selected=if ($grid.SelectedRows.Count) {$grid.SelectedRows[0]}else{$null}
+    $oldRendering=$script:rendering
+    $script:rendering=$true
+    try {
+        Restore-GridSort $grid $view
+        $grid.ClearSelection()
+        if ($selected -and $selected.DataGridView -eq $grid) { $selected.Selected=$true }
+        Restore-GridScroll $grid $view
+    } finally { $script:rendering=$oldRendering }
+    if ($grid -eq $sessionGrid) { Show-Apps } else { Update-Buttons }
 }
 function Restore-GridScroll($grid,$view) {
     if ($grid.Rows.Count -eq 0) { return }
@@ -418,6 +469,10 @@ $timer.Add_Tick({
     if ($script:live) { Update-Buttons }
 })
 
+$sessionGrid.Add_SortCompare({ param($sender,$e) Compare-GridCells $e })
+$appGrid.Add_SortCompare({ param($sender,$e) Compare-GridCells $e })
+$sessionGrid.Add_ColumnHeaderMouseClick({ param($sender,$e) Sort-GridByHeader $sender $e })
+$appGrid.Add_ColumnHeaderMouseClick({ param($sender,$e) Sort-GridByHeader $sender $e })
 $sessionGrid.Add_SelectionChanged({ if(-not $script:rendering){Show-Apps} })
 $appGrid.Add_SelectionChanged({ Update-Buttons })
 $filter.Add_TextChanged({ Render-Results })

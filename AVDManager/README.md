@@ -11,7 +11,7 @@ An agentless Windows desktop utility for administering classic RDS and Azure Vir
 - Log off precisely one session or force-end one selected process after confirmation. The host checks the session's account, SID and original logon timestamp and, for termination, the process start timestamp and owner. Common Windows infrastructure processes are blocked. Existing privileges are required; unsaved data may be lost.
 - Startup performs one snapshot, then remains paused. Refresh manually or enable live polling; live polling automatically pauses after the configured live duration (60 minutes by default) and closes its remote sessions. An already-running snapshot may finish after pause. No overlapping collection.
 - Failed hosts are identified separately; stale rows from failed hosts are not retained once a new result arrives.
-- Search by account or host; sortable session/process columns; edit and reload host groups. Refresh preserves the scroll position, column sort and existing selection in both lists where possible.
+- Search by account or host; sortable session/process columns; edit and reload host groups. Click any column header to sort; click it again to reverse the arrow and sort direction. CPU, memory, PID, session ID and idle duration are compared numerically rather than alphabetically. Both lists remember their independent column sort and direction even across empty snapshots, group changes and refreshes; scroll position and selected row are also retained where possible. Processes initially sort by CPU descending.
 
 ## Start
 
@@ -88,7 +88,7 @@ Initial source version: not compiled or runtime-tested on Windows in the develop
 3. Include a nonexistent hostname; confirm its error appears without discarding working host results.
 4. Force-end a harmless test process and confirm only the chosen PID on the chosen host is affected. Close/restart the process before attempting an old snapshot to verify rejection.
 5. Log off only one disposable test session and verify its other session is unaffected.
-6. With enough sessions and processes to scroll, select a session, scroll both lists down, sort a column and enable live refresh. Verify both lists keep their viewport and chosen sort across updates. Changing to another session resets the process viewport.
+6. With enough sessions and processes to scroll, select a session, scroll both lists down, sort a column and enable live refresh. Verify both lists keep their viewport and chosen sort across updates. Click several headers in each table, verify ascending/descending arrows, numeric ordering, and sort retention after temporarily getting an empty result. Changing to another session resets the process viewport.
 7. Verify manual refresh remains paused, live refresh stops after the configured duration (try LiveDurationMinutes: 1 on a test configuration), and host requests stop when paused.
 
 Windows WTS APIs: [Microsoft documentation](https://learn.microsoft.com/en-us/windows/win32/termserv/terminal-services-administration). Use only in authorized environments.
