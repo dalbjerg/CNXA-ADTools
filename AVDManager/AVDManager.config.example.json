@@ -1,5 +1,6 @@
 {
   "RefreshSeconds": 5,
+  "LiveDurationMinutes": 60,
   "HostGroups": [
     {
       "Name": "Office",

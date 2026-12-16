@@ -17,7 +17,7 @@ if (-not (Test-Path -LiteralPath $configPath) -and -not $Demo) {
 }
 function Read-Config {
     if ($Demo) {
-        return [pscustomobject]@{ RefreshSeconds=5; HostGroups=@(
+        return [pscustomobject]@{ RefreshSeconds=5; LiveDurationMinutes=60; HostGroups=@(
             [pscustomobject]@{Name='Office';Hosts=@('server1','server2')},
             [pscustomobject]@{Name='Finance';Hosts=@('server3','server4')},
             [pscustomobject]@{Name='Engineering';Hosts=@('server5','server6')},
@@ -29,12 +29,19 @@ function Read-Config {
     if ($c.RefreshSeconds -isnot [int] -or $c.RefreshSeconds -lt 3 -or $c.RefreshSeconds -gt 300) {
         throw 'RefreshSeconds must be an integer between 3 and 300.'
     }
+    if (-not $c.PSObject.Properties['LiveDurationMinutes']) {
+        $c | Add-Member -NotePropertyName LiveDurationMinutes -NotePropertyValue 60
+    }
+    if ($c.LiveDurationMinutes -isnot [int] -or $c.LiveDurationMinutes -lt 1 -or $c.LiveDurationMinutes -gt 1440) {
+        throw 'LiveDurationMinutes must be an integer between 1 and 1440.'
+    }
     if (-not @($c.HostGroups).Count -or $null -eq $c.HostGroups) { throw 'Configure at least one HostGroups entry.' }
     $names=@{}
     foreach ($g in $c.HostGroups) {
         if ($g.Name -isnot [string] -or [string]::IsNullOrWhiteSpace($g.Name) -or $names.ContainsKey($g.Name)) {
             throw 'Each host group must have a unique nonempty Name.'
         }
+        if ($g.Name -eq 'All host groups') { throw 'All host groups is a reserved overview name. Choose a different Name.' }
         $names[$g.Name]=$true
         if ($null -eq $g.Hosts -or $g.Hosts -isnot [array]) { throw "Hosts for $($g.Name) must be a JSON array." }
         $seen=@{}
@@ -56,6 +63,7 @@ try { $script:config = Read-Config } catch {
 }
 
 $script:live = $false
+$script:liveTimedOut = $false
 $script:liveDeadline = [datetime]::MinValue
 $script:nextRefresh = [datetime]::MinValue
 $script:work = $null
@@ -188,11 +196,12 @@ function Update-Buttons {
     $liveButton.Enabled=($script:live -or -not $busy)
     $liveButton.Text=if($script:live){'Pause live'}else{'Start live'}
     if ($script:live) {
-        $left=$script:liveDeadline-[datetime]::UtcNow
-        $modeLabel.Text="LIVE / stops in $($left.ToString('hh\:mm\:ss'))"
+        $seconds=[math]::Max(0,[math]::Ceiling(($script:liveDeadline-[datetime]::UtcNow).TotalSeconds))
+        $remaining='{0:00}:{1:00}:{2:00}' -f [math]::Floor($seconds/3600),[math]::Floor(($seconds % 3600)/60),($seconds % 60)
+        $modeLabel.Text="LIVE / stops in $remaining"
         $modeLabel.ForeColor=[Drawing.Color]::DarkGreen
     } else {
-        $modeLabel.Text='PAUSED / snapshot only'
+        $modeLabel.Text=if($script:liveTimedOut){'PAUSED / live time limit reached'}else{'PAUSED / snapshot only'}
         $modeLabel.ForeColor=[Drawing.Color]::DarkSlateGray
     }
 }
@@ -247,8 +256,22 @@ function Render-Results {
     Show-Apps
 }
 function Get-GroupHosts {
-    $g=$script:config.HostGroups | Where-Object { $_.Name -eq [string]$group.SelectedItem } | Select-Object -First 1
-    return @($g.Hosts | Where-Object { $_ })
+    if ($group.SelectedIndex -lt 0) { return }
+    $groups = if ($group.SelectedIndex -eq 0) {
+        @($script:config.HostGroups)
+    } else {
+        @($script:config.HostGroups | Where-Object { $_.Name -eq [string]$group.SelectedItem })
+    }
+    # Case-insensitive de-duplication preserves first occurrence and avoids duplicate remote queries.
+    $seen=@{}
+    foreach ($g in $groups) {
+        foreach ($hostName in $g.Hosts) {
+            if ($hostName -and -not $seen.ContainsKey($hostName)) {
+                $seen[$hostName]=$true
+                $hostName
+            }
+        }
+    }
 }
 function Demo-Results([string[]]$hosts) {
     $n=0
@@ -265,7 +288,8 @@ function Demo-Results([string[]]$hosts) {
 function Start-Work([string]$Mode,[string[]]$Hosts,$Target) {
     if ($script:work) { return }
     if ($Mode -eq 'Snapshot' -and -not $Hosts.Count) {
-        $script:lastResults=@(); $script:lastStatus='No hosts configured in this group. Use Edit host groups and Reload config.'
+        if ($script:live) { Pause-Live }
+        $script:lastResults=@(); $script:lastStatus='No hosts configured in this selection. Use Edit host groups and Reload config.'
         $script:nextRefresh=[datetime]::UtcNow.AddSeconds($script:config.RefreshSeconds)
         Render-Results; return
     }
@@ -297,6 +321,7 @@ function Pause-Live {
 function Populate-Groups {
     $previous=[string]$group.SelectedItem
     $group.Items.Clear()
+    [void]$group.Items.Add('All host groups')
     foreach ($g in $script:config.HostGroups) { [void]$group.Items.Add($g.Name) }
     if ($group.Items.Contains($previous)) { $group.SelectedItem=$previous } else { $group.SelectedIndex=0 }
 }
@@ -304,8 +329,9 @@ function Populate-Groups {
 $timer=New-Object Windows.Forms.Timer; $timer.Interval=250
 $timer.Add_Tick({
     if ($script:live -and [datetime]::UtcNow -ge $script:liveDeadline) {
+        $script:liveTimedOut=$true
         Pause-Live
-        $script:lastStatus='Live refresh automatically paused after one hour.'
+        $script:lastStatus="Live refresh automatically paused after $($script:config.LiveDurationMinutes) minute(s)."
         if (-not $script:work) { Render-Results }
     }
     if ($script:work -and $script:work.Async.IsCompleted) {
@@ -347,12 +373,13 @@ $timer.Add_Tick({
 $sessionGrid.Add_SelectionChanged({ if(-not $script:rendering){Show-Apps} })
 $appGrid.Add_SelectionChanged({ Update-Buttons })
 $filter.Add_TextChanged({ Render-Results })
-$refresh.Add_Click({ Refresh-Snapshot })
+$refresh.Add_Click({ $script:liveTimedOut=$false; Refresh-Snapshot })
 $liveButton.Add_Click({
     if($script:live){Pause-Live}
     else {
         if(-not @(Get-GroupHosts).Count){return}
-        $script:live=$true; $script:liveDeadline=[datetime]::UtcNow.AddHours(1)
+        $script:liveTimedOut=$false
+        $script:live=$true; $script:liveDeadline=[datetime]::UtcNow.AddMinutes($script:config.LiveDurationMinutes)
         $script:closePending=$false; $script:nextRefresh=[datetime]::UtcNow
         Update-Buttons; Refresh-Snapshot
     }
@@ -361,11 +388,13 @@ $edit.Add_Click({ Start-Process -FilePath notepad.exe -ArgumentList ('"'+$config
 $script:populating=$true
 $group.Add_SelectedIndexChanged({
     if ($script:populating) {return}
+    $script:liveTimedOut=$false
     $script:lastResults=@(); $script:lastStatus='Loading group'; Render-Results; Refresh-Snapshot
 })
 $reload.Add_Click({
     try {
         $new=Read-Config
+        $script:liveTimedOut=$false
         Pause-Live
         $script:config=$new
         $script:populating=$true

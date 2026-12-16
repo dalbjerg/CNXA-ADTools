@@ -4,12 +4,12 @@ An agentless Windows desktop utility for administering classic RDS and Azure Vir
 
 ## Features
 
-- Select a configured host group; query only hosts in that group.
+- Startup defaults to **All host groups**. Select a specific host group to query only its hosts, or select All host groups again to return to the combined overview. Hostnames shared by several groups are queried once per snapshot.
 - One row per Windows session (including disconnected sessions); duplicate user names on different hosts or session IDs are separate.
 - User, server, session ID, state, CPU, working-set memory, logon and idle time.
 - Select a row to display user-owned processes, with CPU, memory and PID.
 - Log off precisely one session or force-end one selected process after confirmation. The host checks the session's account, SID and original logon timestamp and, for termination, the process start timestamp and owner. Common Windows infrastructure processes are blocked. Existing privileges are required; unsaved data may be lost.
-- Startup performs one snapshot, then remains paused. Refresh manually or enable live polling; live polling automatically pauses after one hour and closes its remote sessions. An already-running snapshot may finish after pause. No overlapping collection.
+- Startup performs one snapshot, then remains paused. Refresh manually or enable live polling; live polling automatically pauses after the configured live duration (60 minutes by default) and closes its remote sessions. An already-running snapshot may finish after pause. No overlapping collection.
 - Failed hosts are identified separately; stale rows from failed hosts are not retained once a new result arrives.
 - Search by account or host; sortable session/process columns; edit and reload host groups.
 
@@ -24,6 +24,7 @@ For example, using fictitious server names:
 ```json
 {
   "RefreshSeconds": 5,
+  "LiveDurationMinutes": 60,
   "HostGroups": [
     {"Name":"Office","Hosts":["server1","server2"]},
     {"Name":"Finance","Hosts":["server3","server4"]},
@@ -33,7 +34,7 @@ For example, using fictitious server names:
 }
 ```
 
-Add as many groups or servers as needed. Set RefreshSeconds to an integer from 3 to 300. The default is 5 seconds between completed samples and the next scan. Keep the local configuration private (it is ignored by Git).
+Add as many groups or servers as needed. Set RefreshSeconds to an integer from 3 to 300. The default is 5 seconds between completed samples and the next scan. Set LiveDurationMinutes to an integer from 1 to 1440 (default 60, also used when omitted in older configuration files). The timer starts when Start live is clicked and is not reset when switching host groups. Reload config pauses live polling; start live again to apply the updated duration. All host groups is a reserved group name. Keep the local configuration private (it is ignored by Git).
 
 ## Downloaded script blocked by Windows
 
@@ -82,11 +83,11 @@ The build first checks PowerShell syntax and compiles the native wrapper locally
 
 Initial source version: not compiled or runtime-tested on Windows in the development environment. Test on a dedicated RDS/AVD test server with a disposable user and unsaved data before production use.
 
-1. Open Demo, verify group selection, search, session selection and live/pause. Administrative actions are disabled in Demo.
+1. Open Demo, verify startup shows all eight example hosts; select a group and then return to All host groups. Verify search, session selection and live/pause. Administrative actions are disabled in Demo.
 2. On two test hosts, log on with the same account, disconnect one session, compare the separate rows and resource usage against Task Manager.
 3. Include a nonexistent hostname; confirm its error appears without discarding working host results.
 4. Force-end a harmless test process and confirm only the chosen PID on the chosen host is affected. Close/restart the process before attempting an old snapshot to verify rejection.
 5. Log off only one disposable test session and verify its other session is unaffected.
-6. Verify manual refresh remains paused, live refresh stops after an hour, and host requests stop when paused.
+6. Verify manual refresh remains paused, live refresh stops after the configured duration (try LiveDurationMinutes: 1 on a test configuration), and host requests stop when paused.
 
 Windows WTS APIs: [Microsoft documentation](https://learn.microsoft.com/en-us/windows/win32/termserv/terminal-services-administration). Use only in authorized environments.
