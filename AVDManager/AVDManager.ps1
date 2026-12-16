@@ -1,17 +1,26 @@
 #Requires -Version 5.1
-param([switch]$Demo)
+param(
+    [switch]$Demo,
+    [string]$AppRoot,
+    [string]$EmbeddedWorker,
+    [string]$EmbeddedNative,
+    [string]$EmbeddedExample
+)
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 
-$configPath = Join-Path $PSScriptRoot 'AVDManager.config.json'
-$examplePath = Join-Path $PSScriptRoot 'AVDManager.config.example.json'
-$nativeSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Source\SessionHost.cs') -Raw
-$workerSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Source\Worker.ps1') -Raw
+# The native launcher supplies the executable directory and embedded resources.
+# Running the source script directly still uses the files beside it.
+if (-not $AppRoot) { $AppRoot = $PSScriptRoot }
+$configPath = Join-Path $AppRoot 'AVDManager.config.json'
+$nativeSource = if ($EmbeddedNative) { $EmbeddedNative } else { Get-Content -LiteralPath (Join-Path $AppRoot 'Source\SessionHost.cs') -Raw }
+$workerSource = if ($EmbeddedWorker) { $EmbeddedWorker } else { Get-Content -LiteralPath (Join-Path $AppRoot 'Source\Worker.ps1') -Raw }
 if (-not (Test-Path -LiteralPath $configPath) -and -not $Demo) {
-    # Example hostnames are illustrative, not safe to contact automatically.
-    $initial = Get-Content -LiteralPath $examplePath -Raw | ConvertFrom-Json
+    $exampleSource = if ($EmbeddedExample) { $EmbeddedExample } else { Get-Content -LiteralPath (Join-Path $AppRoot 'AVDManager.config.example.json') -Raw }
+    # The sample hostnames are illustrative, so start with empty host lists.
+    $initial = $exampleSource | ConvertFrom-Json
     foreach ($g in $initial.HostGroups) { $g.Hosts = @() }
     $initial | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $configPath -Encoding UTF8
 }
@@ -75,7 +84,7 @@ $script:runspace = [runspacefactory]::CreateRunspace()
 $script:runspace.Open()
 
 $form = New-Object Windows.Forms.Form
-$form.Text = if ($Demo) {'CNXA AVD Manager [DEMO - simulated data]'} else {'CNXA AVD Manager'}
+$form.Text = if ($Demo) {'CNXA AVD Manager - Connexa A/S [DEMO]'} else {'CNXA AVD Manager - Connexa A/S'}
 $form.Size = New-Object Drawing.Size(1250,830)
 $form.MinimumSize = New-Object Drawing.Size(1190,670)
 $form.StartPosition = 'CenterScreen'
@@ -133,7 +142,10 @@ $edit=New-Button 'Edit host groups' 546 46 140
 $reload=New-Button 'Reload config' 696 46 130
 $modeLabel=New-Label 'PAUSED' 840 50 350 30
 $modeLabel.Font=New-Object Drawing.Font('Segoe UI',10,[Drawing.FontStyle]::Bold)
-$top.Controls.AddRange(@($title,$groupLabel,$group,$refresh,$liveButton,$edit,$reload,$modeLabel))
+$credit=New-Label 'Connexa A/S  |  cnxa.dk' 840 12 350 28
+$credit.ForeColor=[Drawing.Color]::FromArgb(70,86,105)
+$credit.TextAlign='MiddleRight'
+$top.Controls.AddRange(@($title,$credit,$groupLabel,$group,$refresh,$liveButton,$edit,$reload,$modeLabel))
 
 $bottom=New-Object Windows.Forms.Panel
 $bottom.Dock='Bottom'; $bottom.Height=100

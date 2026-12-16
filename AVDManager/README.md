@@ -1,5 +1,7 @@
 # CNXA AVD Manager
 
+A CNXA-ADTools utility by **[Connexa A/S](https://cnxa.dk)**.
+
 An agentless Windows desktop utility for administering classic RDS and Azure Virtual Desktop session hosts directly. It does not require the Azure portal, an Azure subscription credential, the AVD broker API or a service installed on the session host.
 
 ## Features
@@ -13,11 +15,13 @@ An agentless Windows desktop utility for administering classic RDS and Azure Vir
 - Failed hosts are identified separately; stale rows from failed hosts are not retained once a new result arrives.
 - Search by account or host; sortable session/process columns; edit and reload host groups. Click any column header to sort; click it again to reverse the arrow and sort direction. CPU, memory, PID, session ID and idle duration are compared numerically rather than alphabetically. Both lists remember their independent column sort and direction even across empty snapshots, group changes and refreshes; scroll position and selected row are also retained where possible. Processes initially sort by CPU descending.
 
-## Start
+## Download and setup
 
-1. Download this complete directory (including Source) or clone the repository.
-2. Run `Start-AVDManager.cmd` from a Windows domain-connected admin workstation. The first run creates a local configuration using the example group names, but with empty host lists, so no remote connections are made. The example file contains illustrative server names only. Do not copy placeholder hostnames into a live configuration.
-3. Click **Edit host groups** and modify `AVDManager.config.json`. Save, then click **Reload config**.
+1. Download [AVDManager.exe](AVDManager.exe?raw=true) (Windows x64) and save it to a writable folder.
+2. Double-click the executable. On the first run, it creates `AVDManager.config.json` in the same folder with empty host lists. No servers are contacted until you configure them.
+3. Click **Edit host groups** and modify the local configuration file. Save it, then click **Reload config**.
+
+For an existing installation, close the application, replace the EXE and retain your existing `AVDManager.config.json`. All runtime application source is embedded in the EXE, so the CMD, PowerShell and Source files are not needed for normal use. The executable is unsigned; verify the publisher/source and follow your organization's application-control policies.
 
 For example, using fictitious server names:
 
@@ -36,7 +40,10 @@ For example, using fictitious server names:
 
 Add as many groups or servers as needed. Set RefreshSeconds to an integer from 3 to 300. The default is 5 seconds between completed samples and the next scan. Set LiveDurationMinutes to an integer from 1 to 1440 (default 60, also used when omitted in older configuration files). The timer starts when Start live is clicked and is not reset when switching host groups. Reload config pauses live polling; start live again to apply the updated duration. All host groups is a reserved group name. Keep the local configuration private (it is ignored by Git).
 
-## Downloaded script blocked by Windows
+## Running the source version and script signing
+
+The portable EXE is the recommended download. To run the source instead, download the complete directory and start `Start-AVDManager.cmd`.
+
 
 If Windows PowerShell reports that AVDManager.ps1 is not digitally signed, check the effective policy with `Get-ExecutionPolicy -List`. Under RemoteSigned, a reviewed script downloaded from GitHub can be blocked due to the Internet zone marker. After reviewing the source and verifying that it is trusted, open PowerShell in this directory and run:
 
@@ -48,9 +55,9 @@ Then run Start-AVDManager.cmd again. No execution policy is changed. If building
 
 ## Requirements
 
-- Windows PowerShell 5.1, .NET Framework and an interactive Windows desktop.
-- Domain connectivity, DNS, a working WinRM endpoint on each session host, and Kerberos authentication using the current Windows identity. Prefer FQDNs; no stored passwords, TrustedHosts changes, or bypass of execution policy. Respect your organization's script-signing policy.
-- Sufficient rights to enumerate all users and their processes through the remote endpoint, compile the small native API wrapper with Add-Type, and perform logoff/termination. Typically an authorized Windows server administrator for the first test.
+- Windows x64, Windows PowerShell 5.1, .NET Framework and an interactive Windows desktop. Windows PowerShell is built into supported Windows client and server editions; no extra application installation is required.
+- Domain connectivity, DNS, a working WinRM endpoint on each session host, and Kerberos authentication using the current Windows identity. Prefer FQDNs; no stored passwords, TrustedHosts changes, or execution-policy overrides. The executable runs embedded PowerShell code; application-control, language-mode and other endpoint restrictions still apply.
+- Sufficient rights to enumerate all users and their processes through the remote endpoint, compile the small native API wrapper with Add-Type, and perform session disconnect, logoff or process termination. Typically an authorized Windows server administrator for the first test.
 - On the management workstation test `Test-WSMan -ComputerName server1 -Authentication Kerberos` and `Invoke-Command -ComputerName server1 -Authentication Kerberos -ScriptBlock { whoami }`.
 
 The tool calls the local Windows Terminal Services API on each host over WinRM. It supports domain-connected session hosts; Entra-only joined servers and other domains without Kerberos trust are not included in this initial implementation. No service is installed and no persistent changes are made to the hosts.
@@ -61,27 +68,46 @@ CPU is sampled from process CPU time across a short (~750 ms) wall-clock window,
 
 Live polling maintains WinRM sessions to avoid repeatedly compiling the native API wrapper. Manual refresh and pause close those connections. On slow or unreachable hosts, a cycle can take longer than the configured refresh interval.
 
-## Preview and build
+## Demo mode and build
 
-A simulated, read-only demonstration requires no server access:
+The read-only demo uses simulated data and makes no remote connections:
 
 ```powershell
-.\AVDManager.ps1 -Demo
+.\AVDManager.exe -Demo
 ```
 
-Optionally build an unsigned Windows GUI launcher executable using Windows PowerShell 5.1:
+You can also run the source directly via `AVDManager.ps1 -Demo`.
+
+The portable launcher is a native Windows x64 GUI executable. Its compressed payload embeds the GUI script, the WinRM worker, the native Windows API wrapper and the generic configuration example. The launcher starts Windows PowerShell 5.1 without a visible console, uses the executable directory for the local JSON file and does not change execution policy or extract script files.
+
+Build on Linux with Python 3, x86-64 GCC and GNU binutils (with the i386pep linker target):
+
+```bash
+python3 AVDManager/Source/Build.py
+```
+
+Or build on Windows in an x64 Visual Studio Native Tools prompt with Python 3 installed:
 
 ```powershell
 .\Source\Build.ps1
 ```
 
-The launcher opens the PowerShell WinForms application; keep the script, example config and Source folder alongside the generated AVDManager.exe. It honors the existing PowerShell execution policy. For diagnosis use the command-file launcher, which shows PowerShell errors.
+The Windows build first validates PowerShell syntax and compiles the session wrapper. Run `Source\Test-Source.ps1` for those checks separately. The cross-build produces the unsigned EXE in the AVDManager directory.
 
-The build first checks PowerShell syntax and compiles the native wrapper locally. You can run those checks independently via `Source\Test-Source.ps1`.
+## Troubleshooting
+
+If a host cannot respond, check DNS and WinRM TCP 5985 from the management workstation:
+
+```powershell
+Test-NetConnection server1 -Port 5985
+Test-WSMan -ComputerName server1 -Authentication Kerberos
+```
+
+Verify the WinRM service, the target server's host firewall and any inter-site/network firewalls. Restrict management access to authorized systems. Successful ping alone does not establish that the WinRM port is accessible.
 
 ## Validation before production
 
-Initial source version: not compiled or runtime-tested on Windows in the development environment. Test on a dedicated RDS/AVD test server with a disposable user and unsaved data before production use.
+Build status: the Windows x64 native launcher was cross-compiled; its PE architecture, imports and complete embedded payload were verified. The portable EXE itself has not yet been runtime-tested on Windows. The source version has been tested by the project maintainer. Test on a dedicated RDS/AVD test server with a disposable user and unsaved data before production use.
 
 1. Open Demo, verify startup shows all eight example hosts; select a group and then return to All host groups. Verify search, session selection and live/pause. Administrative actions are disabled in Demo.
 2. On two test hosts, log on with the same account, disconnect one session, compare the separate rows and resource usage against Task Manager.
@@ -91,4 +117,10 @@ Initial source version: not compiled or runtime-tested on Windows in the develop
 6. With enough sessions and processes to scroll, select a session, scroll both lists down, sort a column and enable live refresh. Verify both lists keep their viewport and chosen sort across updates. Click several headers in each table, verify ascending/descending arrows, numeric ordering, and sort retention after temporarily getting an empty result. Changing to another session resets the process viewport.
 7. Verify manual refresh remains paused, live refresh stops after the configured duration (try LiveDurationMinutes: 1 on a test configuration), and host requests stop when paused.
 
-Windows WTS APIs: [Microsoft documentation](https://learn.microsoft.com/en-us/windows/win32/termserv/terminal-services-administration). Use only in authorized environments.
+## About Connexa A/S
+
+CNXA-ADTools is a collection of practical IT administration utilities from Connexa A/S. Learn more at [cnxa.dk](https://cnxa.dk).
+
+Windows WTS APIs: [Microsoft documentation](https://learn.microsoft.com/en-us/windows/win32/termserv/terminal-services-administration). Use only in authorized environments. This project is not affiliated with or endorsed by Microsoft.
+
+[Back to CNXA-ADTools](../)

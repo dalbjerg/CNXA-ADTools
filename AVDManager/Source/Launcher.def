@@ -1,0 +1,13 @@
+IMPORTS
+  GetModuleFileNameW=KERNEL32.GetModuleFileNameW
+  GetSystemDirectoryW=KERNEL32.GetSystemDirectoryW
+  GetCommandLineW=KERNEL32.GetCommandLineW
+  CommandLineToArgvW=SHELL32.CommandLineToArgvW
+  LocalFree=KERNEL32.LocalFree
+  SetEnvironmentVariableW=KERNEL32.SetEnvironmentVariableW
+  CreateProcessW=KERNEL32.CreateProcessW
+  WaitForSingleObject=KERNEL32.WaitForSingleObject
+  GetExitCodeProcess=KERNEL32.GetExitCodeProcess
+  CloseHandle=KERNEL32.CloseHandle
+  MessageBoxW=USER32.MessageBoxW
+  ExitProcess=KERNEL32.ExitProcess

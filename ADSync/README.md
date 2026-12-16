@@ -1,5 +1,7 @@
 # ADSync – Remote Microsoft Entra Connect Delta Sync
 
+A CNXA-ADTools utility by **[Connexa A/S](https://cnxa.dk)**.
+
 ADSync is a lightweight Windows x64 utility that triggers a delta synchronization on a remote Microsoft Entra Connect (formerly Azure AD Connect) server. It is designed for administrators who want to synchronize recent Active Directory changes without opening a Remote Desktop session on the synchronization server.
 
 ## Features
