@@ -1,0 +1,21 @@
+{
+  "RefreshSeconds": 5,
+  "HostGroups": [
+    {
+      "Name": "DK ADM",
+      "Hosts": []
+    },
+    {
+      "Name": "DK OT",
+      "Hosts": []
+    },
+    {
+      "Name": "US ADM",
+      "Hosts": []
+    },
+    {
+      "Name": "US OT",
+      "Hosts": []
+    }
+  ]
+}
