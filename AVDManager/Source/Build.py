@@ -1,6 +1,6 @@
 """Build the portable Windows x64 launcher on Linux or in an x64 MSVC prompt.
 
-Copyright attribution: Connexa A/S - https://cnxa.dk
+Personal software project by Kenneth Dalbjerg; see README.md for rights notice.
 """
 import argparse
 import base64

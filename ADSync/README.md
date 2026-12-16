@@ -1,6 +1,6 @@
 # ADSync – Remote Microsoft Entra Connect Delta Sync
 
-A CNXA-ADTools utility by **[Connexa A/S](https://cnxa.dk)**.
+A personal CNXA-ADTools utility developed and maintained by **Kenneth Dalbjerg**.
 
 ADSync is a lightweight Windows x64 utility that triggers a delta synchronization on a remote Microsoft Entra Connect (formerly Azure AD Connect) server. It is designed for administrators who want to synchronize recent Active Directory changes without opening a Remote Desktop session on the synchronization server.
 
@@ -120,3 +120,10 @@ Set `"ReplicateAD": false` in the JSON file to skip replication and run only Ent
 
 **Build status:** Windows x64 executable cross-compiled; embedded PowerShell checked. Not runtime-tested against Windows or a live AD forest.
 
+## Authorship and intellectual property
+
+CNXA-ADTools and its utilities are personal software projects developed and maintained by **Kenneth Dalbjerg** and published under the CNXA-ADTools name.
+
+The use of the CNXA name and references to [Connexa A/S](https://cnxa.dk) identify the branding under which the utilities are made available. Such references and publication do not in themselves establish corporate ownership or constitute an assignment or transfer of intellectual property rights.
+
+Kenneth Dalbjerg reserves all intellectual property rights that he holds in these projects, subject to the applicable software licenses and third-party rights. Nothing in this notice alters existing contractual or statutory rights or obligations.

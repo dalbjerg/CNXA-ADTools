@@ -1,6 +1,6 @@
 # CNXA AVD Manager
 
-A CNXA-ADTools utility by **[Connexa A/S](https://cnxa.dk)**.
+A personal CNXA-ADTools utility developed and maintained by **Kenneth Dalbjerg**.
 
 An agentless Windows desktop utility for administering classic RDS and Azure Virtual Desktop session hosts directly. It does not require the Azure portal, an Azure subscription credential, the AVD broker API or a service installed on the session host.
 
@@ -117,10 +117,14 @@ Build status: the Windows x64 native launcher was cross-compiled; its PE archite
 6. With enough sessions and processes to scroll, select a session, scroll both lists down, sort a column and enable live refresh. Verify both lists keep their viewport and chosen sort across updates. Click several headers in each table, verify ascending/descending arrows, numeric ordering, and sort retention after temporarily getting an empty result. Changing to another session resets the process viewport.
 7. Verify manual refresh remains paused, live refresh stops after the configured duration (try LiveDurationMinutes: 1 on a test configuration), and host requests stop when paused.
 
-## About Connexa A/S
-
-CNXA-ADTools is a collection of practical IT administration utilities from Connexa A/S. Learn more at [cnxa.dk](https://cnxa.dk).
-
 Windows WTS APIs: [Microsoft documentation](https://learn.microsoft.com/en-us/windows/win32/termserv/terminal-services-administration). Use only in authorized environments. This project is not affiliated with or endorsed by Microsoft.
 
 [Back to CNXA-ADTools](../)
+
+## Authorship and intellectual property
+
+CNXA-ADTools and its utilities are personal software projects developed and maintained by **Kenneth Dalbjerg** and published under the CNXA-ADTools name.
+
+The use of the CNXA name and references to [Connexa A/S](https://cnxa.dk) identify the branding under which the utilities are made available. Such references and publication do not in themselves establish corporate ownership or constitute an assignment or transfer of intellectual property rights.
+
+Kenneth Dalbjerg reserves all intellectual property rights that he holds in these projects, subject to the applicable software licenses and third-party rights. Nothing in this notice alters existing contractual or statutory rights or obligations.

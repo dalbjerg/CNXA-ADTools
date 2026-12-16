@@ -1,6 +1,6 @@
 # Connexa-ADTools
 
-Practical IT administration utilities by **[Connexa A/S](https://cnxa.dk)**.
+Personal IT administration projects developed and maintained by **Kenneth Dalbjerg**, published under the CNXA-ADTools name.
 
 A growing collection of tools and scripts for IT administrators working with Microsoft Active Directory, Microsoft Entra ID, hybrid identity and Windows remote desktop environments.
 
@@ -31,3 +31,10 @@ These tools are provided as-is, without warranty. Review the source code and tes
 
 This project is not affiliated with or endorsed by Microsoft.
 
+## Authorship and intellectual property
+
+CNXA-ADTools and its utilities are personal software projects developed and maintained by **Kenneth Dalbjerg** and published under the CNXA-ADTools name.
+
+The use of the CNXA name and references to [Connexa A/S](https://cnxa.dk) identify the branding under which the utilities are made available. Such references and publication do not in themselves establish corporate ownership or constitute an assignment or transfer of intellectual property rights.
+
+Kenneth Dalbjerg reserves all intellectual property rights that he holds in these projects, subject to the applicable software licenses and third-party rights. Nothing in this notice alters existing contractual or statutory rights or obligations.

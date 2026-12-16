@@ -1,4 +1,5 @@
-/* CNXA AVD Manager, Connexa A/S (https://cnxa.dk).
+/* CNXA AVD Manager - a personal software project by Kenneth Dalbjerg.
+ * Published under the CNXA-ADTools name; see README.md for rights notice.
  * Native Windows x64 launcher for the embedded PowerShell application.
  * Build with Build.py (GNU x64 toolchain) or Build.ps1 (MSVC).
  */
