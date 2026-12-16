@@ -185,6 +185,42 @@ function Session-Key($tag) {
     if ($tag) { return "$($tag.Host)|$($tag.Session.SessionId)|$($tag.Session.LogonToken)|$($tag.Session.User)" }
     return ''
 }
+# Rows are rebuilt for each snapshot. Save the viewport and chosen sort before
+# the rebuild, then reapply them after restoring the selected row.
+function Get-GridViewState($grid) {
+    $sortColumn = if ($null -ne $grid.SortedColumn) { $grid.SortedColumn.Name } else { '' }
+    return [pscustomobject]@{
+        FirstRow = $grid.FirstDisplayedScrollingRowIndex
+        HorizontalOffset = $grid.HorizontalScrollingOffset
+        SortColumn = $sortColumn
+        SortOrder = $grid.SortOrder
+    }
+}
+function Restore-GridSort($grid,$view) {
+    if ($grid.Rows.Count -gt 0 -and $view.SortColumn -and
+        $view.SortOrder -ne [Windows.Forms.SortOrder]::None -and $grid.Columns.Contains($view.SortColumn)) {
+        $direction = if ($view.SortOrder -eq [Windows.Forms.SortOrder]::Descending) {
+            [System.ComponentModel.ListSortDirection]::Descending
+        } else {
+            [System.ComponentModel.ListSortDirection]::Ascending
+        }
+        $grid.Sort($grid.Columns[$view.SortColumn],$direction)
+    }
+}
+function Restore-GridScroll($grid,$view) {
+    if ($grid.Rows.Count -eq 0) { return }
+    # Keep the same visual row index, but clamp it if rows disappeared.
+    # WinForms may adjust the bottommost index to fill the viewport.
+    if ($view.FirstRow -ge 0) {
+        $index = [math]::Min([int]$view.FirstRow,$grid.Rows.Count - 1)
+        try { $grid.FirstDisplayedScrollingRowIndex = $index } catch {
+            # A resize or not-yet-visible grid can temporarily prevent scrolling.
+        }
+    }
+    try { $grid.HorizontalScrollingOffset = [int]$view.HorizontalOffset } catch {
+        # The previous horizontal offset may no longer fit after a resize.
+    }
+}
 function Update-Buttons {
     $busy=$null -ne $script:work
     $session=Selected-Tag $sessionGrid; $app=Selected-Tag $appGrid
@@ -209,7 +245,9 @@ $script:detailKey=''
 function Show-Apps {
     $session=Selected-Tag $sessionGrid
     $key=Session-Key $session
-    $old=if($key -eq $script:detailKey){Selected-Tag $appGrid}else{$null}
+    $sameSession=($key -ne '' -and $key -eq $script:detailKey)
+    $old=if($sameSession){Selected-Tag $appGrid}else{$null}
+    $view=Get-GridViewState $appGrid
     $script:detailKey=$key
     $appGrid.Rows.Clear()
     if ($session) {
@@ -220,14 +258,22 @@ function Show-Apps {
             $r=Add-Row $appGrid @($a.Name,[int]$a.Pid,$a.Cpu,$a.MemoryMB,$(if($a.CanEnd){'Yes'}else{'No'})) $a
             if ($old -and $old.Pid -eq $a.Pid -and $old.StartToken -eq $a.StartToken) {$selected=$r}
         }
+        Restore-GridSort $appGrid $view
         $appGrid.ClearSelection()
         if ($selected) { $selected.Selected=$true }
+        if ($sameSession) {
+            Restore-GridScroll $appGrid $view
+        } else {
+            # Selecting a different session intentionally starts at its first row.
+            Restore-GridScroll $appGrid ([pscustomobject]@{FirstRow=0;HorizontalOffset=0})
+        }
     } else { $detail.Text='Select a session to see its processes' }
     Update-Buttons
 }
 $script:rendering=$false
 function Render-Results {
     $oldKey=Session-Key (Selected-Tag $sessionGrid)
+    $view=Get-GridViewState $sessionGrid
     $script:rendering=$true
     try {
         $sessionGrid.Rows.Clear()
@@ -248,8 +294,10 @@ function Render-Results {
                 if ((Session-Key $tag) -eq $oldKey) { $match=$row }
             }
         }
+        Restore-GridSort $sessionGrid $view
         $sessionGrid.ClearSelection()
         if ($match) { $match.Selected=$true }
+        Restore-GridScroll $sessionGrid $view
         $summary.Text="$shown / $total sessions   |   $reachable / $($script:lastResults.Count) hosts responded"
         $hostStatus.Lines=@($script:lastStatus)+@($lines)
     } finally { $script:rendering=$false }
