@@ -107,7 +107,7 @@ Verify the WinRM service, the target server's host firewall and any inter-site/n
 
 ## Validation before production
 
-Build status: the Windows x64 native launcher was cross-compiled; its PE architecture, imports and complete embedded payload were verified. The portable EXE itself has not yet been runtime-tested on Windows. The source version has been tested by the project maintainer. Test on a dedicated RDS/AVD test server with a disposable user and unsaved data before production use.
+Build status: the Windows x64 native launcher was cross-compiled; its PE architecture, imports and complete embedded payload were verified. The project maintainer has confirmed that the portable EXE works on Windows. This is a practical runtime check, not an exhaustive test of every administrative operation or Windows version. Test on a dedicated RDS/AVD test server with a disposable user and unsaved data before production use.
 
 1. Open Demo, verify startup shows all eight example hosts; select a group and then return to All host groups. Verify search, session selection and live/pause. Administrative actions are disabled in Demo.
 2. On two test hosts, log on with the same account, disconnect one session, compare the separate rows and resource usage against Task Manager.
