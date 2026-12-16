@@ -1,6 +1,8 @@
 # Connexa-ADTools
 
-A growing collection of tools and scripts for IT administrators working with Microsoft Active Directory, Microsoft Entra ID and hybrid identity environments.
+Practical IT administration utilities by **[Connexa A/S](https://cnxa.dk)**.
+
+A growing collection of tools and scripts for IT administrators working with Microsoft Active Directory, Microsoft Entra ID, hybrid identity and Windows remote desktop environments.
 
 The goal is to simplify everyday administration, automate repetitive tasks and provide practical utilities that can be used from an administrator's workstation.
 
@@ -9,6 +11,7 @@ The goal is to simplify everyday administration, automate repetitive tasks and p
 |Tool|Description|Documentation|
 |-|-|-|
 |ADSync|Replicate Active Directory before triggering a delta synchronization on a remote Microsoft Entra Connect (formerly Azure AD Connect) server without signing in to the server interactively.|[ADSync](ADSync/)|
+|AVD Manager|Monitor and administer Windows RDS and Azure Virtual Desktop sessions and user processes from one portable Windows application.|[AVD Manager](AVDManager/)|
 
 ## Getting started
 

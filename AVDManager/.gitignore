@@ -1,0 +1,4 @@
+AVDManager.config.json
+Source/__pycache__/
+*.obj
+*.log

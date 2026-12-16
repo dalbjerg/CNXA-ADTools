@@ -1,0 +1,34 @@
+{
+  "RefreshSeconds": 5,
+  "LiveDurationMinutes": 60,
+  "HostGroups": [
+    {
+      "Name": "Office",
+      "Hosts": [
+        "server1",
+        "server2"
+      ]
+    },
+    {
+      "Name": "Finance",
+      "Hosts": [
+        "server3",
+        "server4"
+      ]
+    },
+    {
+      "Name": "Engineering",
+      "Hosts": [
+        "server5",
+        "server6"
+      ]
+    },
+    {
+      "Name": "Support",
+      "Hosts": [
+        "server7",
+        "server8"
+      ]
+    }
+  ]
+}
