@@ -16,7 +16,7 @@ An agentless Windows desktop utility for administering classic RDS and Azure Vir
 ## Start
 
 1. Download this complete directory (including Source) or clone the repository.
-2. Run `Start-AVDManager.cmd` from a Windows domain-connected admin workstation. The first run copies the example configuration locally. The initial groups contain no hosts, so no remote connections are made.
+2. Run `Start-AVDManager.cmd` from a Windows domain-connected admin workstation. The first run creates a local configuration using the example group names, but with empty host lists, so no remote connections are made. The example file contains illustrative server names only. Do not copy placeholder hostnames into a live configuration.
 3. Click **Edit host groups** and modify `AVDManager.config.json`. Save, then click **Reload config**.
 
 For example, using fictitious server names:
@@ -25,22 +25,32 @@ For example, using fictitious server names:
 {
   "RefreshSeconds": 5,
   "HostGroups": [
-    {"Name": "DK ADM", "Hosts": ["rdsh-adm01.example.com", "rdsh-adm02.example.com"]},
-    {"Name": "DK OT", "Hosts": ["rdsh-ot01.example.com", "rdsh-ot02.example.com"]},
-    {"Name": "US ADM", "Hosts": ["rdsh-us01.example.com"]},
-    {"Name": "US OT", "Hosts": ["rdsh-us02.example.com"]}
+    {"Name":"Office","Hosts":["server1","server2"]},
+    {"Name":"Finance","Hosts":["server3","server4"]},
+    {"Name":"Engineering","Hosts":["server5","server6"]},
+    {"Name":"Support","Hosts":["server7","server8"]}
   ]
 }
 ```
 
 Add as many groups or servers as needed. Set RefreshSeconds to an integer from 3 to 300. The default is 5 seconds between completed samples and the next scan. Keep the local configuration private (it is ignored by Git).
 
+## Downloaded script blocked by Windows
+
+If Windows PowerShell reports that AVDManager.ps1 is not digitally signed, check the effective policy with `Get-ExecutionPolicy -List`. Under RemoteSigned, a reviewed script downloaded from GitHub can be blocked due to the Internet zone marker. After reviewing the source and verifying that it is trusted, open PowerShell in this directory and run:
+
+```powershell
+Unblock-File -LiteralPath .\AVDManager.ps1
+```
+
+Then run Start-AVDManager.cmd again. No execution policy is changed. If building the optional launcher, also review and unblock the downloaded Source\Build.ps1 and Source\Test-Source.ps1 files individually as needed. If policy requires AllSigned (including through Group Policy), sign the scripts using your organization's trusted code-signing certificate instead; do not lower or bypass that policy.
+
 ## Requirements
 
 - Windows PowerShell 5.1, .NET Framework and an interactive Windows desktop.
 - Domain connectivity, DNS, a working WinRM endpoint on each session host, and Kerberos authentication using the current Windows identity. Prefer FQDNs; no stored passwords, TrustedHosts changes, or bypass of execution policy. Respect your organization's script-signing policy.
 - Sufficient rights to enumerate all users and their processes through the remote endpoint, compile the small native API wrapper with Add-Type, and perform logoff/termination. Typically an authorized Windows server administrator for the first test.
-- On the management workstation test `Test-WSMan -ComputerName rdsh.example.com -Authentication Kerberos` and `Invoke-Command -ComputerName rdsh.example.com -Authentication Kerberos -ScriptBlock { whoami }`.
+- On the management workstation test `Test-WSMan -ComputerName server1 -Authentication Kerberos` and `Invoke-Command -ComputerName server1 -Authentication Kerberos -ScriptBlock { whoami }`.
 
 The tool calls the local Windows Terminal Services API on each host over WinRM. It supports domain-connected session hosts; Entra-only joined servers and other domains without Kerberos trust are not included in this initial implementation. No service is installed and no persistent changes are made to the hosts.
 

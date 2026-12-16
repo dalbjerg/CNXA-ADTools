@@ -10,15 +10,18 @@ $examplePath = Join-Path $PSScriptRoot 'AVDManager.config.example.json'
 $nativeSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Source\SessionHost.cs') -Raw
 $workerSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Source\Worker.ps1') -Raw
 if (-not (Test-Path -LiteralPath $configPath) -and -not $Demo) {
-    Copy-Item -LiteralPath $examplePath -Destination $configPath
+    # Example hostnames are illustrative, not safe to contact automatically.
+    $initial = Get-Content -LiteralPath $examplePath -Raw | ConvertFrom-Json
+    foreach ($g in $initial.HostGroups) { $g.Hosts = @() }
+    $initial | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $configPath -Encoding UTF8
 }
 function Read-Config {
     if ($Demo) {
         return [pscustomobject]@{ RefreshSeconds=5; HostGroups=@(
-            [pscustomobject]@{Name='DK ADM';Hosts=@('demo-adm01','demo-adm02')},
-            [pscustomobject]@{Name='DK OT';Hosts=@('demo-ot01','demo-ot02')},
-            [pscustomobject]@{Name='US ADM';Hosts=@('demo-us01')},
-            [pscustomobject]@{Name='US OT';Hosts=@('demo-us02')}
+            [pscustomobject]@{Name='Office';Hosts=@('server1','server2')},
+            [pscustomobject]@{Name='Finance';Hosts=@('server3','server4')},
+            [pscustomobject]@{Name='Engineering';Hosts=@('server5','server6')},
+            [pscustomobject]@{Name='Support';Hosts=@('server7','server8')}
         ) }
     }
     $c = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json

@@ -2,20 +2,32 @@
   "RefreshSeconds": 5,
   "HostGroups": [
     {
-      "Name": "DK ADM",
-      "Hosts": []
+      "Name": "Office",
+      "Hosts": [
+        "server1",
+        "server2"
+      ]
     },
     {
-      "Name": "DK OT",
-      "Hosts": []
+      "Name": "Finance",
+      "Hosts": [
+        "server3",
+        "server4"
+      ]
     },
     {
-      "Name": "US ADM",
-      "Hosts": []
+      "Name": "Engineering",
+      "Hosts": [
+        "server5",
+        "server6"
+      ]
     },
     {
-      "Name": "US OT",
-      "Hosts": []
+      "Name": "Support",
+      "Hosts": [
+        "server7",
+        "server8"
+      ]
     }
   ]
 }

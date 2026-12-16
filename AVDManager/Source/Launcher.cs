@@ -16,10 +16,17 @@ internal static class Launcher {
             // Do not change execution policy or store credentials.
             var p=Process.Start(new ProcessStartInfo(powershell,
                 "-NoLogo -NoProfile -STA -File \""+script+"\""+demo) {
-                    WorkingDirectory=root, UseShellExecute=false, CreateNoWindow=true
+                    WorkingDirectory=root, UseShellExecute=false, CreateNoWindow=true, RedirectStandardError=true
                 });
             if(p==null) throw new InvalidOperationException("PowerShell could not be started.");
-            p.Dispose();
+            using(p) {
+                string error=p.StandardError.ReadToEnd();
+                p.WaitForExit();
+                if(p.ExitCode!=0)
+                    MessageBox.Show("PowerShell exited with code "+p.ExitCode+".\r\n"+error+
+                        "\r\nSee README.md for execution-policy troubleshooting.",
+                        "CNXA AVD Manager",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            }
         } catch(Exception e) {
             MessageBox.Show(e.Message,"CNXA AVD Manager",MessageBoxButtons.OK,MessageBoxIcon.Error);
         }
