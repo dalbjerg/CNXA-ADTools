@@ -1,0 +1,28 @@
+name: AVD Manager WinForms source validation
+on:
+  push:
+    branches:
+      - feature/avd-winforms
+    paths:
+      - 'AVDManager/WinForms/**'
+      - 'AVDManager/Source/**'
+      - '.github/workflows/avd-winforms-build.yml'
+  pull_request:
+    paths:
+      - 'AVDManager/WinForms/**'
+      - 'AVDManager/Source/**'
+      - '.github/workflows/avd-winforms-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile C# and run demo initialization check
+        shell: powershell
+        run: .\AVDManager\WinForms\Build.ps1 -SelfTest
+      # No artifact publication: the prior binary was flagged by Defender.
+      # Independently review and validate the application before releasing a binary.

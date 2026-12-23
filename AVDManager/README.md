@@ -1,5 +1,7 @@
 # CNXA AVD Manager
 
+> **Source review branch:** The previous portable executable was flagged by Microsoft Defender and is intentionally not distributed from this branch. See the [C# WinForms migration](WinForms/README.md) for source, build validation and security-review gates. Do not run or distribute the previously flagged binary pending independent review.
+
 A personal CNXA-ADTools utility developed and maintained by **Kenneth Dalbjerg**.
 
 An agentless Windows desktop utility for administering classic RDS and Azure Virtual Desktop session hosts directly. It does not require the Azure portal, an Azure subscription credential, the AVD broker API or a service installed on the session host.
