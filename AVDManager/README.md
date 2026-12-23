@@ -40,6 +40,27 @@ For example, using fictitious server names:
 
 Add as many groups or servers as needed. Set RefreshSeconds to an integer from 3 to 300. The default is 5 seconds between completed samples and the next scan. Set LiveDurationMinutes to an integer from 1 to 1440 (default 60, also used when omitted in older configuration files). The timer starts when Start live is clicked and is not reset when switching host groups. Reload config pauses live polling; start live again to apply the updated duration. All host groups is a reserved group name. Keep the local configuration private (it is ignored by Git).
 
+## Active Directory group administration
+
+The **AD groups** tab lists configured on-premises AD security groups and their direct members (name, sAMAccountName and object type). Search for users by partial display name, account name or UPN, select one or several results and add them to the selected group. Select direct user members to remove them or copy them to another listed group. **Copy all users** copies every direct user in the displayed member list; it never removes members from the source group. Existing target members are skipped. Nested groups are displayed but not expanded, copied or removed. Administrative changes require confirmation and use the current Windows identity; failures are reported per user.
+
+Group management is disabled by default, so old configuration files continue to work. Add the following optional property to the existing JSON object (keep the existing HostGroups):
+
+```json
+"GroupManagement": {
+  "Enabled": true,
+  "Server": "",
+  "TemplateGroup": "Office RDS Notepad",
+  "NamePrefixes": ["Office RDS ", "Engineering RDS "]
+}
+```
+
+Specify the actual existing template group's sAMAccountName, DN or GUID and an optional writable DC FQDN. Leave Server blank to discover a writable DC in the current domain. The tool lists only security groups in the template group's immediate parent OU/container that start with one of the configured prefixes. New groups are empty security groups in that same container with the template's group scope, and must match a configured prefix. It does not copy ACLs or memberships when creating a group. Keep the actual domain settings in your local ignored JSON file.
+
+Requires the Windows ActiveDirectory PowerShell module (RSAT AD DS tools), domain connectivity including AD Web Services, and delegated rights to read users/groups and change membership or create security groups in that OU. No stored credentials. The configured scope is a UI guard, not an AD authorization boundary; enforce least privilege in AD itself. Directory operations run on demand and may briefly block the UI during slow DC responses. Demo mode is read-only and does not connect to AD.
+
+Group changes are made to on-premises AD. Entra Connect synchronization, Azure Virtual Desktop application registration and Azure RBAC assignment are separate operations; creating a group here does not create a RemoteApp.
+
 ## Running the source version and script signing
 
 The portable EXE is the recommended download. To run the source instead, download the complete directory and start `Start-AVDManager.cmd`.
@@ -107,6 +128,13 @@ Verify the WinRM service, the target server's host firewall and any inter-site/n
 
 ## Validation before production
 
+Group tab update: the executable has been cross-built and its embedded payload checked on Linux. Windows PowerShell, WinForms and live AD operations still require validation on Windows:
+
+- Run Source\Test-Source.ps1 and the EXE with -Demo; switch tabs and verify the simulated group members and existing session functions.
+- Enable the tab against a test OU with disposable groups. Verify only matching security groups appear, search by name and account, add/remove selected users, copy selected/all users (source unchanged, duplicates skipped), and create an empty group. Test denied permissions and nested groups. Confirm changes on the configured DC.
+- Reload an older config without GroupManagement; group administration should be disabled while the session functions continue working.
+
+
 Build status: the Windows x64 native launcher was cross-compiled; its PE architecture, imports and complete embedded payload were verified. The project maintainer has confirmed that the portable EXE works on Windows. This is a practical runtime check, not an exhaustive test of every administrative operation or Windows version. Test on a dedicated RDS/AVD test server with a disposable user and unsaved data before production use.
 
 1. Open Demo, verify startup shows all eight example hosts; select a group and then return to All host groups. Verify search, session selection and live/pause. Administrative actions are disabled in Demo.
@@ -128,3 +156,4 @@ CNXA-ADTools and its utilities are personal software projects developed and main
 The use of the CNXA name and references to [Connexa A/S](https://cnxa.dk) identify the branding under which the utilities are made available. Such references and publication do not in themselves establish corporate ownership or constitute an assignment or transfer of intellectual property rights.
 
 Kenneth Dalbjerg reserves all intellectual property rights that he holds in these projects, subject to the applicable software licenses and third-party rights. Nothing in this notice alters existing contractual or statutory rights or obligations.
+
