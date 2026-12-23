@@ -23,7 +23,7 @@ namespace Cnxa.Avd.WinForms {
                     return 0;
                 }
                 using(var form=new MainForm(demo,config))Application.Run(form);return 0;
-            } catch(Exception e){if(!selfTest)MessageBox.Show(e.ToString(),"CNXA AVD Manager",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
+            } catch(Exception e){if(selfTest){var report=Environment.GetEnvironmentVariable("CNXA_AVD_SELFTEST_REPORT");if(!String.IsNullOrEmpty(report))try{System.IO.File.WriteAllText(report,e.ToString());}catch{}}else MessageBox.Show(e.ToString(),"CNXA AVD Manager",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
         }
     }
 }

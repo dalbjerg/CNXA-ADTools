@@ -24,8 +24,16 @@ $compilerArgs=@('/nologo','/target:winexe','/platform:x64','/optimize+','/warn:4
 if($LASTEXITCODE -ne 0){throw "C# compiler exit code $LASTEXITCODE"}
 Get-FileHash -LiteralPath $OutputPath -Algorithm SHA256
 if($SelfTest){
-    $p=Start-Process -FilePath $OutputPath -ArgumentList '--self-test' -PassThru
-    if(-not $p.WaitForExit(30000)){throw 'Demo form self-test did not complete within 30 seconds.'}
-    if($p.ExitCode -ne 0){throw "Demo form self-test failed ($($p.ExitCode))."}
-    Write-Host 'Demo configuration and form initialization passed, with no remote connections.'
+    $report=Join-Path ([IO.Path]::GetTempPath()) ('CNXA-AVD-selftest-'+[guid]::NewGuid().ToString('N')+'.txt')
+    $previous=$env:CNXA_AVD_SELFTEST_REPORT
+    try {
+        $env:CNXA_AVD_SELFTEST_REPORT=$report
+        $p=Start-Process -FilePath $OutputPath -ArgumentList '--self-test' -PassThru
+        if(-not $p.WaitForExit(30000)){throw 'Demo form self-test did not complete within 30 seconds.'}
+        if($p.ExitCode -ne 0){$message=if(Test-Path -LiteralPath $report){Get-Content -LiteralPath $report -Raw}else{'No diagnostics returned.'};throw "Demo form self-test failed ($($p.ExitCode)): $message"}
+        Write-Host 'Demo configuration and form initialization passed, with no remote connections.'
+    } finally {
+        $env:CNXA_AVD_SELFTEST_REPORT=$previous
+        if(Test-Path -LiteralPath $report){Remove-Item -LiteralPath $report -Force}
+    }
 }

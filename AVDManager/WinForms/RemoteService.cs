@@ -23,7 +23,7 @@ namespace Cnxa.Avd.WinForms {
                     sessions.Remove(host); r.Dispose();
                 }
             }
-            var info=new WSManConnectionInfo(new Uri("http://"+host+":5985/wsman"),"http://schemas.microsoft.com/powershell/Microsoft.PowerShell",null) { AuthenticationMechanism=AuthenticationMechanism.Kerberos,OpenTimeout=6000,OperationTimeout=30000,IdleTimeout=120000 };
+            var info=new WSManConnectionInfo(new Uri("http://"+host+":5985/wsman"),"http://schemas.microsoft.com/powershell/Microsoft.PowerShell",(PSCredential)null) { AuthenticationMechanism=AuthenticationMechanism.Kerberos,OpenTimeout=6000,OperationTimeout=30000,IdleTimeout=120000 };
             var created=RunspaceFactory.CreateRunspace(info);
             try {
                 created.Open();
