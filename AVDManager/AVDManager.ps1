@@ -193,7 +193,262 @@ $appGrid.Tag.SortColumn='Cpu'
 $appGrid.Tag.SortOrder=[Windows.Forms.SortOrder]::Descending
 $appGrid.Columns['Cpu'].HeaderCell.SortGlyphDirection=[Windows.Forms.SortOrder]::Descending
 $split.Panel2.Controls.Add($appGrid); $split.Panel2.Controls.Add($lowerBar)
-$form.Controls.Add($split); $form.Controls.Add($bottom); $form.Controls.Add($top)
+# Group administration intentionally uses on-premises AD, not Entra or Azure RBAC.
+$tabs=New-Object Windows.Forms.TabControl
+$tabs.Dock='Fill'
+$sessionTab=New-Object Windows.Forms.TabPage('Sessions')
+$adTab=New-Object Windows.Forms.TabPage('AD groups')
+$tabs.TabPages.AddRange(@($sessionTab,$adTab))
+$sessionTab.Controls.Add($split); $sessionTab.Controls.Add($bottom); $sessionTab.Controls.Add($top)
+$form.Controls.Add($tabs)
+
+$adHeader=New-Object Windows.Forms.Panel
+$adHeader.Dock='Top'; $adHeader.Height=82
+$adTitle=New-Label 'Active Directory group administration' 12 6 650 30
+$adTitle.Font=New-Object Drawing.Font('Segoe UI',15,[Drawing.FontStyle]::Bold)
+$adRefresh=New-Button 'Load / refresh' 12 42 130
+$adNew=New-Button 'New group' 152 42 115
+$adEdit=New-Button 'Edit config' 277 42 115
+$adReload=New-Button 'Reload config' 402 42 130
+$adHeader.Controls.AddRange(@($adTitle,$adRefresh,$adNew,$adEdit,$adReload))
+$adStatus=New-Object Windows.Forms.TextBox
+$adStatus.Dock='Bottom'; $adStatus.Height=58; $adStatus.Multiline=$true
+$adStatus.ReadOnly=$true; $adStatus.ScrollBars='Vertical'; $adStatus.Text='Open this tab to load configured groups.'
+$adSplit=New-Object Windows.Forms.SplitContainer
+$adSplit.Dock='Fill'; $adSplit.Size=New-Object Drawing.Size(1150,600); $adSplit.SplitterDistance=285
+$adSplit.Panel1MinSize=200; $adSplit.Panel2MinSize=650
+$adList=New-Object Windows.Forms.ListBox
+$adList.Dock='Fill'; $adList.DisplayMember='Name'; $adList.HorizontalScrollbar=$true
+$adListLabel=New-Label 'Application security groups' 0 0 240 30
+$adListLabel.Dock='Top'
+$adSplit.Panel1.Controls.Add($adList); $adSplit.Panel1.Controls.Add($adListLabel)
+
+$adRight=New-Object Windows.Forms.SplitContainer
+$adRight.Dock='Fill'; $adRight.Orientation='Horizontal'; $adRight.Size=New-Object Drawing.Size(850,570)
+$adRight.SplitterDistance=285; $adRight.Panel1MinSize=160; $adRight.Panel2MinSize=150
+$memberBar=New-Object Windows.Forms.Panel; $memberBar.Dock='Top'; $memberBar.Height=73
+$memberTitle=New-Label 'Direct members' 8 4 750 24
+$memberTitle.Font=New-Object Drawing.Font('Segoe UI',11,[Drawing.FontStyle]::Bold)
+$adRemove=New-Button 'Remove selected' 8 33 155
+$adCopy=New-Button 'Copy selected' 173 33 135
+$adCopyAll=New-Button 'Copy all users' 318 33 135
+$memberBar.Controls.AddRange(@($memberTitle,$adRemove,$adCopy,$adCopyAll))
+$memberGrid=New-Grid; $memberGrid.MultiSelect=$true
+Add-Column $memberGrid 'FullName' 'Name' 42 ([string])
+Add-Column $memberGrid 'Account' 'Username' 32 ([string])
+Add-Column $memberGrid 'Kind' 'Type' 26 ([string])
+$memberGrid.Columns | ForEach-Object {$_.SortMode='Automatic'}
+$adRight.Panel1.Controls.Add($memberGrid); $adRight.Panel1.Controls.Add($memberBar)
+$searchBar=New-Object Windows.Forms.Panel; $searchBar.Dock='Top'; $searchBar.Height=72
+$searchLabel=New-Label 'Find users by name or username (at least 2 characters)' 8 4 650 24
+$adSearch=New-Object Windows.Forms.TextBox
+$adSearch.Location=New-Object Drawing.Point(8,36); $adSearch.Width=320
+$adFind=New-Button 'Search' 338 31 100
+$adAdd=New-Button 'Add selected' 448 31 150
+$searchBar.Controls.AddRange(@($searchLabel,$adSearch,$adFind,$adAdd))
+$searchGrid=New-Grid; $searchGrid.MultiSelect=$true
+Add-Column $searchGrid 'FullName' 'Name' 55 ([string])
+Add-Column $searchGrid 'Account' 'Username' 45 ([string])
+$searchGrid.Columns | ForEach-Object {$_.SortMode='Automatic'}
+$adRight.Panel2.Controls.Add($searchGrid); $adRight.Panel2.Controls.Add($searchBar)
+$adSplit.Panel2.Controls.Add($adRight)
+$adTab.Controls.Add($adSplit); $adTab.Controls.Add($adStatus); $adTab.Controls.Add($adHeader)
+$script:adLoaded=$false
+$script:adContext=$null
+$script:adBusy=$false
+$script:adGroups=@()
+
+function Test-ManagedName([string]$name) {
+    foreach ($prefix in $script:adContext.Prefixes) {
+        if ($name.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase) -and $name.Length -gt $prefix.Length) {return $true}
+    }
+    return $false
+}
+function Get-ManagedGroups {
+    @(Get-ADGroup -Server $script:adContext.Server -SearchBase $script:adContext.OU -SearchScope OneLevel -Filter * |
+        Where-Object { $_.GroupCategory -eq 'Security' -and (Test-ManagedName $_.Name) } | Sort-Object Name)
+}
+function Get-ManagedGroup($id) {
+    $matches=@(Get-ManagedGroups | Where-Object { $_.ObjectGUID -eq $id })
+    if ($matches.Count -ne 1) {throw 'Group is no longer within the configured security-group scope. Refresh before continuing.'}
+    return $matches[0]
+}
+function Get-SelectedADGroup { return $adList.SelectedItem }
+function Update-ADButtons {
+    $ready=$script:adLoaded -and -not $script:adBusy -and -not $Demo
+    $hasGroup=$ready -and ($null -ne $adList.SelectedItem)
+    $adEdit.Enabled=-not $Demo
+    $adReload.Enabled=-not $Demo
+    $adNew.Enabled=$ready
+    $adFind.Enabled=$ready
+    $adAdd.Enabled=$hasGroup -and $searchGrid.SelectedRows.Count -gt 0
+    $adRemove.Enabled=$hasGroup -and @($memberGrid.SelectedRows | Where-Object {$_.Tag.objectClass -eq 'user'}).Count -gt 0
+    $adCopy.Enabled=$adRemove.Enabled -and $script:adGroups.Count -gt 1
+    $adCopyAll.Enabled=$hasGroup -and @($memberGrid.Rows | Where-Object {$_.Tag.objectClass -eq 'user'}).Count -gt 0 -and $script:adGroups.Count -gt 1
+}
+function Invoke-ADUI([scriptblock]$action) {
+    if($script:adBusy){return}
+    $script:adBusy=$true; $form.UseWaitCursor=$true; Update-ADButtons
+    try { & $action } catch { $adStatus.Text=$_.Exception.Message; Show-Error $_.Exception.Message }
+    finally {$script:adBusy=$false; $form.UseWaitCursor=$false; Update-ADButtons}
+}
+function Show-ADMembers {
+    $memberGrid.Rows.Clear()
+    $g=Get-SelectedADGroup
+    $memberTitle.Text='Direct members'
+    if(-not $g){return}
+    $memberTitle.Text="Direct members: $($g.Name)"
+    if($Demo){
+        foreach($u in @(@('Alex Example','alex','user'),@('Sam Example','sam','user'))) {
+            [void](Add-Row $memberGrid $u ([pscustomobject]@{objectClass='user'}))
+        }
+        return
+    }
+    $g=Get-ManagedGroup $g.ObjectGUID
+    $members=@(Get-ADGroupMember -Server $script:adContext.Server -Identity $g.ObjectGUID)
+    foreach ($m in $members) {
+        $name=$m.Name; $account=$m.SamAccountName
+        if($m.objectClass -eq 'user'){
+            try {
+                $u=Get-ADUser -Server $script:adContext.Server -Identity $m.ObjectGUID -Properties DisplayName
+                if($u.DisplayName){$name=$u.DisplayName}; $account=$u.SamAccountName
+            } catch { $name="$name (lookup unavailable)" }
+        }
+        [void](Add-Row $memberGrid @($name,$account,$m.objectClass) $m)
+    }
+    $memberGrid.ClearSelection()
+    $adStatus.Text="$($members.Count) direct member(s) | DC: $($script:adContext.Server). Nested memberships are not expanded."
+}
+function Load-ADGroups {
+    $previous=$adList.SelectedItem
+    $script:adLoaded=$false; $script:adContext=$null; $script:adGroups=@()
+    $memberGrid.Rows.Clear(); $searchGrid.Rows.Clear(); $adList.Items.Clear()
+    if($Demo){
+        $script:adGroups=@([pscustomobject]@{Name='Office RDS Browser'},[pscustomobject]@{Name='Office RDS Notepad'})
+        foreach($g in $script:adGroups){[void]$adList.Items.Add($g)}
+        $adList.SelectedIndex=0; Show-ADMembers
+        $adStatus.Text='Read-only demo. No directory connections.'; $script:adLoaded=$true; return
+    }
+    $c=$script:config.GroupManagement
+    if(-not $c -or -not $c.Enabled){$adStatus.Text='Group management is disabled. Configure GroupManagement in the JSON file, then reload.'; return}
+    if($c.Enabled -ne $true -or $c.Enabled -isnot [bool]){throw 'GroupManagement.Enabled must be a boolean.'}
+    if(-not ($c.NamePrefixes -is [array]) -or $c.NamePrefixes.Count -eq 0){throw 'Configure one or more NamePrefixes.'}
+    foreach($p in $c.NamePrefixes){if($p -isnot [string] -or $p.Trim().Length -lt 3){throw 'Each group prefix must contain at least three non-space characters.'}}
+    if([string]::IsNullOrWhiteSpace($c.TemplateGroup)){throw 'Configure TemplateGroup as the name or identity of an existing security group.'}
+    Import-Module ActiveDirectory -ErrorAction Stop
+    $server=if($c.Server){[string]$c.Server}else{[string](Get-ADDomainController -Discover -Writable).HostName}
+    $template=Get-ADGroup -Server $server -Identity $c.TemplateGroup
+    if($template.GroupCategory -ne 'Security'){throw 'TemplateGroup must be a security group.'}
+    $ou=$template.DistinguishedName -replace '^CN=(?:\\.|[^,])+,',''
+    if($ou -eq $template.DistinguishedName){throw 'Cannot determine parent container of template group.'}
+    $script:adContext=[pscustomobject]@{Server=$server;OU=$ou;Prefixes=@($c.NamePrefixes);Scope=$template.GroupScope}
+    if(-not (Test-ManagedName $template.Name)){throw 'TemplateGroup name is outside the configured prefixes.'}
+    $script:adGroups=@(Get-ManagedGroups)
+    foreach($g in $script:adGroups){[void]$adList.Items.Add($g)}
+    $script:adLoaded=$true
+    if($adList.Items.Count){
+        $index=0
+        for($i=0;$i -lt $adList.Items.Count;$i++){if($previous -and $adList.Items[$i].ObjectGUID -eq $previous.ObjectGUID){$index=$i}}
+        $adList.SelectedIndex=$index; Show-ADMembers
+    }else{$adStatus.Text='No matching security groups found.'}
+}
+function Escape-Ldap([string]$s) {
+    return $s.Replace('\','\5c').Replace('*','\2a').Replace('(','\28').Replace(')','\29').Replace([string][char]0,'\00')
+}
+function Find-ADUsers {
+    if($Demo -or -not $script:adLoaded){return}
+    $searchGrid.Rows.Clear(); $term=$adSearch.Text.Trim()
+    if($term.Length -lt 2){$adStatus.Text='Enter at least two characters.'; return}
+    $q=Escape-Ldap $term
+    $users=@(Get-ADUser -Server $script:adContext.Server -LDAPFilter "(|(displayName=*$q*)(name=*$q*)(sAMAccountName=*$q*)(userPrincipalName=*$q*))" -Properties DisplayName -ResultSetSize 101 |
+        Sort-Object DisplayName,SamAccountName)
+    foreach($u in ($users | Select-Object -First 100)){
+        $name=if($u.DisplayName){$u.DisplayName}else{$u.Name}
+        [void](Add-Row $searchGrid @($name,$u.SamAccountName) $u)
+    }
+    $searchGrid.ClearSelection()
+    $adStatus.Text=if($users.Count -gt 100){'100+ matches; refine the search.'}else{"$($users.Count) matching users."}
+}
+function Confirm-AD([string]$message) {
+    return [Windows.Forms.MessageBox]::Show($message,'Confirm AD change','YesNo','Warning','Button2') -eq 'Yes'
+}
+function Change-ADUsers($target,[object[]]$users,[bool]$remove) {
+    if($Demo -or -not $script:adLoaded -or -not $users.Count){return}
+    $target=Get-ManagedGroup $target.ObjectGUID
+    $verb=if($remove){'Remove from'}else{'Add to'}
+    $preview=($users | Select-Object -First 12 | ForEach-Object {$_.SamAccountName}) -join ', '
+    if($users.Count -gt 12){$preview+=' ...'}
+    if(-not (Confirm-AD "$verb $($target.Name)?`r`n$($users.Count) user(s): $preview")){return}
+    $existing=@(Get-ADGroupMember -Server $script:adContext.Server -Identity $target.ObjectGUID | ForEach-Object {$_.ObjectGUID})
+    $ok=0; $skip=0; $errors=@()
+    foreach($u in $users){
+        try {
+            $id=$u.ObjectGUID
+            if(($remove -and $id -notin $existing) -or (-not $remove -and $id -in $existing)){$skip++; continue}
+            $verified=Get-ADUser -Server $script:adContext.Server -Identity $id
+            if($remove){Remove-ADGroupMember -Server $script:adContext.Server -Identity $target.ObjectGUID -Members $verified -Confirm:$false}
+            else {Add-ADGroupMember -Server $script:adContext.Server -Identity $target.ObjectGUID -Members $verified}
+            $ok++
+        }catch{$errors+= "$($u.SamAccountName): $($_.Exception.Message)"}
+    }
+    try { Show-ADMembers } catch { $errors+= "Refresh failed after changes: $($_.Exception.Message)" }
+    $adStatus.Text="Changed: $ok | Already in desired state: $skip | Failed: $($errors.Count). Entra sync is separate."
+    if($errors.Count){Show-Error ($adStatus.Text+"`r`n"+($errors -join "`r`n"))}
+}
+function Select-CopyTarget {
+    $source=Get-SelectedADGroup
+    $dialog=New-Object Windows.Forms.Form
+    $dialog.Text='Copy users to another group'; $dialog.Size=New-Object Drawing.Size(510,160)
+    $dialog.StartPosition='CenterParent'; $dialog.FormBorderStyle='FixedDialog'; $dialog.MaximizeBox=$false; $dialog.MinimizeBox=$false
+    $choice=New-Object Windows.Forms.ComboBox
+    $choice.Location=New-Object Drawing.Point(12,12); $choice.Width=465
+    $choice.DropDownStyle='DropDownList'; $choice.DisplayMember='Name'
+    foreach($g in $script:adGroups){if($g.ObjectGUID -ne $source.ObjectGUID){[void]$choice.Items.Add($g)}}
+    if($choice.Items.Count -eq 0){$dialog.Dispose(); return}
+    $choice.SelectedIndex=0
+    $ok=New-Button 'Continue' 12 50 120; $ok.DialogResult='OK'
+    $cancel=New-Button 'Cancel' 142 50 100; $cancel.DialogResult='Cancel'
+    $dialog.AcceptButton=$ok; $dialog.CancelButton=$cancel
+    $dialog.Controls.AddRange(@($choice,$ok,$cancel))
+    try {if($dialog.ShowDialog($form) -eq 'OK'){return $choice.SelectedItem}} finally {$dialog.Dispose()}
+}
+function Copy-ADUsers([bool]$all) {
+    if($Demo -or -not $script:adLoaded){return}
+    $rows=if($all){@($memberGrid.Rows)}else{@($memberGrid.SelectedRows)}
+    $users=@($rows | Where-Object {$_.Tag.objectClass -eq 'user'} | ForEach-Object {$_.Tag})
+    if(-not $users.Count){return}
+    $target=Select-CopyTarget
+    if($target){Change-ADUsers $target $users $false}
+}
+function New-ManagedGroup {
+    if($Demo -or -not $script:adLoaded){return}
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    $name=[Microsoft.VisualBasic.Interaction]::InputBox(('Allowed prefixes: '+($script:adContext.Prefixes -join ', ')),'New AD security group',$script:adContext.Prefixes[0])
+    if([string]::IsNullOrWhiteSpace($name)){return}
+    $name=$name.Trim()
+    if(-not (Test-ManagedName $name) -or $name -match '[\\/:*?"<>|,;=+\[\]]' -or $name.Length -gt 64){throw 'Enter a valid unique name starting with an allowed prefix (maximum 64 characters).'}
+    if(-not (Confirm-AD "Create empty security group '$name' in $($script:adContext.OU)?")){return}
+    $new=New-ADGroup -Server $script:adContext.Server -Name $name -SamAccountName $name -GroupCategory Security -GroupScope $script:adContext.Scope -Path $script:adContext.OU -PassThru
+    Load-ADGroups
+    for($i=0;$i -lt $adList.Items.Count;$i++){if($adList.Items[$i].ObjectGUID -eq $new.ObjectGUID){$adList.SelectedIndex=$i;break}}
+    Show-ADMembers; $adStatus.Text="Created $name. No Azure application or role assignment was created."
+}
+$adList.Add_SelectedIndexChanged({if(-not $script:adBusy){Invoke-ADUI {Show-ADMembers}}})
+$memberGrid.Add_SelectionChanged({Update-ADButtons})
+$searchGrid.Add_SelectionChanged({Update-ADButtons})
+$adRefresh.Add_Click({Invoke-ADUI {Load-ADGroups}})
+$adNew.Add_Click({Invoke-ADUI {New-ManagedGroup}})
+$adFind.Add_Click({Invoke-ADUI {Find-ADUsers}})
+$adSearch.Add_KeyDown({param($sender,$e) if($e.KeyCode -eq 'Enter'){$e.SuppressKeyPress=$true;Invoke-ADUI {Find-ADUsers}}})
+$adAdd.Add_Click({Invoke-ADUI {Change-ADUsers (Get-SelectedADGroup) @($searchGrid.SelectedRows | ForEach-Object {$_.Tag}) $false}})
+$adRemove.Add_Click({Invoke-ADUI {Change-ADUsers (Get-SelectedADGroup) @($memberGrid.SelectedRows | Where-Object {$_.Tag.objectClass -eq 'user'} | ForEach-Object {$_.Tag}) $true}})
+$adCopy.Add_Click({Invoke-ADUI {Copy-ADUsers $false}})
+$adCopyAll.Add_Click({Invoke-ADUI {Copy-ADUsers $true}})
+$adEdit.Add_Click({if(-not $Demo){Start-Process -FilePath notepad.exe -ArgumentList ('"'+$configPath+'"')}})
+$adReload.Add_Click({Invoke-ADUI {$script:config=Read-Config; Pause-Live; $script:populating=$true; try{Populate-Groups}finally{$script:populating=$false}; $script:lastResults=@(); Render-Results; Refresh-Snapshot; Load-ADGroups}})
+$tabs.Add_SelectedIndexChanged({if($tabs.SelectedTab -eq $adTab -and -not $script:adLoaded){Invoke-ADUI {Load-ADGroups}}})
+Update-ADButtons
+
 $form.Add_Shown({$split.SplitterDistance=[int]($split.Height * 0.53)})
 
 function Selected-Tag($grid) {
@@ -515,6 +770,7 @@ $reload.Add_Click({
         $script:liveTimedOut=$false
         Pause-Live
         $script:config=$new
+        $script:adLoaded=$false; $script:adContext=$null; $script:adGroups=@(); $adList.Items.Clear(); $memberGrid.Rows.Clear(); $searchGrid.Rows.Clear(); Update-ADButtons
         $script:populating=$true
         try {Populate-Groups} finally {$script:populating=$false}
         $script:lastResults=@(); Render-Results; Refresh-Snapshot
@@ -573,3 +829,4 @@ $form.Add_FormClosing({
 Update-Buttons
 [void]$form.ShowDialog()
 $form.Dispose(); $timer.Dispose()
+
