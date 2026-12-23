@@ -221,6 +221,11 @@ namespace Cnxa.Avd {
             }
             throw new InvalidOperationException("The selected session no longer matches. Refresh and retry.");
         }
+        public static void ValidatePowerShell(int id,string user,string sid,long logon,bool visible) {
+            var s=Validate(id,user,sid,logon);
+            if(s.State!="Active" && s.State!="Connected" && (visible || s.State!="Disconnected"))
+                throw new InvalidOperationException("The selected session is not available for this operation. Refresh and retry.");
+        }
         public static void Logoff(int id,string user,string sid,long logon) {
             Validate(id,user,sid,logon);
             if(!WTSLogoffSession(IntPtr.Zero,id,false)) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -247,3 +252,4 @@ namespace Cnxa.Avd {
         }
     }
 }
+
