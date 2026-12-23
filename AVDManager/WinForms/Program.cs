@@ -19,7 +19,7 @@ namespace Cnxa.Avd.WinForms {
                 var config=Settings.Load(demo);
                 if(selfTest){
                     if(config.HostsFor("All host groups").Count()!=8||config.HostsFor("Office").Count()!=2||config.UserPowerShellEnabled)throw new InvalidOperationException("Demo configuration validation failed.");
-                    using(var form=new MainForm(true,config)){var handle=form.Handle; if(handle==IntPtr.Zero)throw new InvalidOperationException("Could not create demo window handle.");}
+                    using(var form=new MainForm(true,config)){var handle=form.Handle; if(handle==IntPtr.Zero)throw new InvalidOperationException("Could not create demo window handle.");form.ValidateDemo();}
                     return 0;
                 }
                 using(var form=new MainForm(demo,config))Application.Run(form);return 0;

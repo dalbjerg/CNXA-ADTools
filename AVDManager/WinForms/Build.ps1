@@ -31,7 +31,7 @@ if($SelfTest){
         $p=Start-Process -FilePath $OutputPath -ArgumentList '--self-test' -PassThru
         if(-not $p.WaitForExit(30000)){throw 'Demo form self-test did not complete within 30 seconds.'}
         if($p.ExitCode -ne 0){$message=if(Test-Path -LiteralPath $report){Get-Content -LiteralPath $report -Raw}else{'No diagnostics returned.'};throw "Demo form self-test failed ($($p.ExitCode)): $message"}
-        Write-Host 'Demo configuration and form initialization passed, with no remote connections.'
+        Write-Host 'Demo configuration, form initialization, simulated sessions/processes, filtering, AD tab and read-only action guards passed, with no remote connections.'
     } finally {
         $env:CNXA_AVD_SELFTEST_REPORT=$previous
         if(Test-Path -LiteralPath $report){Remove-Item -LiteralPath $report -Force}

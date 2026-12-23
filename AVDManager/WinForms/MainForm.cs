@@ -37,7 +37,7 @@ namespace Cnxa.Avd.WinForms {
         private ListSortDirection sessionDirection=ListSortDirection.Ascending,appDirection=ListSortDirection.Descending;
         internal MainForm(bool demo,Settings config){
             this.demo=demo;this.config=config;
-            Text="CNXA AVD Manager - Connexa A/S"+(demo?" [DEMO]":" [WinForms]");Width=1250;Height=830;MinimumSize=new Size(1190,670);StartPosition=FormStartPosition.CenterScreen;
+            Text="CNXA AVD Manager"+(demo?" [DEMO]":" [WinForms]");Width=1250;Height=830;MinimumSize=new Size(1190,670);StartPosition=FormStartPosition.CenterScreen;
             Font=new Font("Segoe UI",10f);BackColor=Color.FromArgb(247,249,252);
             BuildSessions();BuildDirectory();Controls.Add(tabs);tabs.TabPages.Add(sessionsPage);tabs.TabPages.Add(adPage);
             PopulateGroups();Wire();UpdateButtons();
@@ -51,6 +51,19 @@ namespace Cnxa.Avd.WinForms {
         private static void Col(DataGridView g,string name,float width,Type type){var c=new DataGridViewTextBoxColumn{Name=name,HeaderText=name,FillWeight=width,ValueType=type,SortMode=DataGridViewColumnSortMode.Automatic,MinimumWidth=50};if(type==typeof(double)){c.DefaultCellStyle.Format="N1";c.DefaultCellStyle.NullValue="-";}g.Columns.Add(c);}
         private static DataGridViewRow Add(DataGridView g,object obj,params object[] values){var r=g.Rows[g.Rows.Add(values)];r.Tag=obj;return r;}
         private static T Selected<T>(DataGridView grid) where T:class{return grid.SelectedRows.Count==0?null:grid.SelectedRows[0].Tag as T;}
+        // Offline integration check: synthetic data only, no WinRM or directory calls.
+        internal void ValidateDemo() {
+            if(!demo)throw new InvalidOperationException("Demo validation requires read-only demo mode.");
+            results=DemoSnapshot(config.HostsFor("All host groups").ToArray());Render();
+            if(sessionGrid.Rows.Count!=8)throw new InvalidOperationException("Expected all eight simulated hosts.");
+            sessionGrid.ClearSelection();sessionGrid.Rows[0].Selected=true;ShowApps();
+            if(appGrid.Rows.Count!=2)throw new InvalidOperationException("Demo process list did not populate.");
+            if(disconnect.Enabled||logoff.Enabled||end.Enabled||startPS.Enabled||runPS.Enabled)throw new InvalidOperationException("Administrative action incorrectly enabled in demo.");
+            filter.Text="NoSuchDemoAccount";if(sessionGrid.Rows.Count!=0)throw new InvalidOperationException("Session filter failed.");
+            filter.Text="";if(sessionGrid.Rows.Count!=8)throw new InvalidOperationException("Session filter restore failed.");
+            TryAd(LoadGroups);
+            if(groupList.Items.Count!=2||memberGrid.Rows.Count!=2||adNew.Enabled||adAdd.Enabled||adRemove.Enabled||adCopy.Enabled)throw new InvalidOperationException("Demo AD tab or read-only guards failed.");
+        }
         private void BuildSessions(){
             var split=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Horizontal,Size=new Size(1150,600),SplitterDistance=300,Panel1MinSize=140,Panel2MinSize=140};
             Col(sessionGrid,"User",145,typeof(string));Col(sessionGrid,"Session host",105,typeof(string));Col(sessionGrid,"ID",45,typeof(int));Col(sessionGrid,"State",90,typeof(string));Col(sessionGrid,"CPU %",65,typeof(double));Col(sessionGrid,"Working set MB",85,typeof(double));Col(sessionGrid,"Logon (local)",120,typeof(string));Col(sessionGrid,"Idle d.hh:mm:ss",100,typeof(string));Col(sessionGrid,"Metrics",70,typeof(string));
