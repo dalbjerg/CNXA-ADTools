@@ -24,5 +24,12 @@ jobs:
       - name: Compile C# and run demo initialization check
         shell: powershell
         run: .\AVDManager\WinForms\Build.ps1 -SelfTest
-      # No artifact publication: the prior binary was flagged by Defender.
-      # Independently review and validate the application before releasing a binary.
+      # One owner-authorized, temporary scan sample; normal builds do not publish artifacts.
+      - name: Save temporary sample for Defender scan only
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/avd-winforms' && github.event.head_commit.message == 'Build temporary Defender scan sample (24h)'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AVDManager-DEFENDER-SCAN-ONLY
+          path: AVDManager/WinForms/bin/AVDManager.exe
+          retention-days: 1
+          if-no-files-found: error
