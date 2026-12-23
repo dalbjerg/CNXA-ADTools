@@ -1,0 +1,35 @@
+name: AVD Manager WinForms source validation
+on:
+  push:
+    branches:
+      - feature/avd-winforms
+    paths:
+      - 'AVDManager/WinForms/**'
+      - 'AVDManager/Source/**'
+      - '.github/workflows/avd-winforms-build.yml'
+  pull_request:
+    paths:
+      - 'AVDManager/WinForms/**'
+      - 'AVDManager/Source/**'
+      - '.github/workflows/avd-winforms-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile C# and run demo initialization check
+        shell: powershell
+        run: .\AVDManager\WinForms\Build.ps1 -SelfTest
+      # One owner-authorized, temporary scan sample; normal builds do not publish artifacts.
+      - name: Save temporary sample for Defender scan only
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/avd-winforms' && github.event.head_commit.message == 'Build temporary Defender scan sample (24h)'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AVDManager-DEFENDER-SCAN-ONLY
+          path: AVDManager/WinForms/bin/AVDManager.exe
+          retention-days: 1
+          if-no-files-found: error
