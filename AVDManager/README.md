@@ -40,6 +40,19 @@ For example, using fictitious server names:
 
 Add as many groups or servers as needed. Set RefreshSeconds to an integer from 3 to 300. The default is 5 seconds between completed samples and the next scan. Set LiveDurationMinutes to an integer from 1 to 1440 (default 60, also used when omitted in older configuration files). The timer starts when Start live is clicked and is not reset when switching host groups. Reload config pauses live polling; start live again to apply the updated duration. All host groups is a reserved group name. Keep the local configuration private (it is ignored by Git).
 
+## PowerShell in a user session
+
+Right-click a session row and choose one of the following actions:
+
+- **Start PowerShell in user session** opens Windows PowerShell for the selected connected user. It is an interactive window for the user, not a remote terminal for the administrator. The window may not be surfaced by a RemoteApp-only client. It remains open until the user closes it or logs off.
+- **Run PowerShell command as user** opens a command dialog prefilled with a harmless identity check. Enter up to 2,000 characters of PowerShell, confirm the account, host and session, and view/copy the resulting text in AVD Manager. Active and disconnected sessions are supported. Output includes all redirected PowerShell streams (up to approximately 64K characters); inspect the output for non-terminating and native-command errors. It is not a continuous terminal: interactive prompts are not supported and the task has a one-minute execution limit. A script that exits early or spawns independent processes may not return a completion marker; a timeout is not proof that no changes occurred.
+
+Both actions use the current authorized administrator's existing Kerberos WinRM connection and a temporary, triggerless Windows Scheduled Task registered with an interactive token and limited run level. The host validates the account, SID, session ID and original logon timestamp immediately before requesting the launch; the launched PowerShell checks its own account SID and session ID before running the command. No passwords, execution-policy changes, SYSTEM execution or additional service are used. The existing user token's privileges and application-control restrictions still apply. The session can change between checks; do not retry an uncertain outcome without checking the selected session. The administrator must have permission to register and run a task for the target user's interactive session. Demo mode never executes these actions.
+
+The command/output are visible to the selected user and may be recorded by Windows Task Scheduler, PowerShell logs or endpoint security tools. Do not enter credentials or secrets. Output is user-produced and is not tamper-proof; the tool does not store it in the local configuration. The task and ACL-restricted temporary output files are removed after the operation under normal conditions. If cleanup is interrupted, inspect the host for `CNXA-AVD-PowerShell-*` tasks and similarly named folders under `%SystemRoot%\Temp`; do not remove an active operation. A task without triggers does not start on its own. Obtain authorization before executing commands in another user's session.
+
+Microsoft references: [RunEx](https://learn.microsoft.com/en-us/windows/win32/api/taskschd/nf-taskschd-iregisteredtask-runex), [Task Scheduler security contexts](https://learn.microsoft.com/en-us/windows/win32/taskschd/security-contexts-for-running-tasks).
+
 ## Active Directory group administration
 
 The **AD groups** tab lists configured on-premises AD security groups and their direct members (name, sAMAccountName and object type). Search for users by partial display name, account name or UPN, select one or several results and add them to the selected group. Select direct user members to remove them or copy them to another listed group. **Copy all users** copies every direct user in the displayed member list; it never removes members from the source group. Existing target members are skipped. Nested groups are displayed but not expanded, copied or removed. Administrative changes require confirmation and use the current Windows identity; failures are reported per user.
@@ -128,6 +141,12 @@ Verify the WinRM service, the target server's host firewall and any inter-site/n
 
 ## Validation before production
 
+PowerShell session action update: Linux cross-build and embedded payload verification are available, but Windows runtime testing is required before production. Run the existing Source\Test-Source.ps1 first, then on a disposable RDS/AVD session:
+
+- Verify right-click selects the intended row, that both actions are disabled in Demo, and that cancel does not start a task. Open a shell in an active session and check `whoami`, `$env:USERPROFILE`, `(Get-Process -Id $PID).SessionId` and HKCU. Check whether it surfaces in both desktop and RemoteApp clients.
+- Run the default identity probe and `Get-ItemProperty HKCU:\Environment`; verify output and Copy output, including Unicode, error output, multi-line commands and truncation. Test a disconnected session and two sessions for the same account. Verify a stale snapshot after logoff/reconnect is rejected.
+- Verify denied Task Scheduler permissions, policy blocks, timeouts and early exits give a clear failure rather than a false success. Verify no temporary files/tasks remain after ordinary completion, failure and timeout; an interactive shell must remain open after its task registration is deleted. Confirm output files cannot be accessed by unrelated ordinary users.
+
 Group tab update: the executable has been cross-built and its embedded payload checked on Linux. Windows PowerShell, WinForms and live AD operations still require validation on Windows:
 
 - Run Source\Test-Source.ps1 and the EXE with -Demo; switch tabs and verify the simulated group members and existing session functions.
@@ -156,4 +175,5 @@ CNXA-ADTools and its utilities are personal software projects developed and main
 The use of the CNXA name and references to [Connexa A/S](https://cnxa.dk) identify the branding under which the utilities are made available. Such references and publication do not in themselves establish corporate ownership or constitute an assignment or transfer of intellectual property rights.
 
 Kenneth Dalbjerg reserves all intellectual property rights that he holds in these projects, subject to the applicable software licenses and third-party rights. Nothing in this notice alters existing contractual or statutory rights or obligations.
+
 

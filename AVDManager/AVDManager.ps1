@@ -176,6 +176,13 @@ Add-Column $sessionGrid Memory 'Working set MB' 85 ([double])
 Add-Column $sessionGrid Logon 'Logon (local)' 120 ([string])
 Add-Column $sessionGrid Idle 'Idle d.hh:mm:ss' 100 ([string])
 Add-Column $sessionGrid Quality 'Metrics' 70 ([string])
+$sessionMenu=New-Object Windows.Forms.ContextMenuStrip
+$startPS=$sessionMenu.Items.Add('Start PowerShell in user session...')
+$runPS=$sessionMenu.Items.Add('Run PowerShell command as user...')
+[void]$sessionMenu.Items.Add((New-Object Windows.Forms.ToolStripSeparator))
+$menuDisconnect=$sessionMenu.Items.Add('Disconnect session')
+$menuLogoff=$sessionMenu.Items.Add('Log off session')
+$sessionGrid.ContextMenuStrip=$sessionMenu
 $split.Panel1.Controls.Add($sessionGrid); $split.Panel1.Controls.Add($upperBar)
 
 $lowerBar=New-Object Windows.Forms.Panel; $lowerBar.Dock='Top'; $lowerBar.Height=44
@@ -547,6 +554,10 @@ function Update-Buttons {
     $group.Enabled=(-not $busy)
     $reload.Enabled=(-not $busy -and -not $Demo); $edit.Enabled=(-not $Demo)
     $validSession=(-not $busy -and -not $Demo -and $session -and $session.Session.LogonToken -gt 0 -and $session.Session.Sid)
+    $startPS.Enabled=($validSession -and $session.Session.State -in @('Active','Connected'))
+    $runPS.Enabled=($validSession -and $session.Session.State -in @('Active','Connected','Disconnected'))
+    $menuDisconnect.Enabled=$startPS.Enabled
+    $menuLogoff.Enabled=$validSession
     $logoff.Enabled=$validSession
     $disconnect.Enabled=($validSession -and $session.Session.State -in @('Active','Connected'))
     $end.Enabled=(-not $busy -and -not $Demo -and $session -and $app -and $app.CanEnd)
@@ -717,6 +728,7 @@ $timer.Add_Tick({
             } elseif ($w.Mode -ne 'Close') {
                 $r=$results | Select-Object -First 1
                 if (-not $r -or -not $r.Success) { Show-Error "Action failed or outcome unknown. $($r.Error)" }
+                elseif ($w.Mode -eq 'RunPowerShell') { Show-CommandResult ([string]$r.Data) }
                 else { [void][Windows.Forms.MessageBox]::Show([string]$r.Data,'Action requested') }
             }
         } catch {
@@ -739,6 +751,17 @@ $timer.Add_Tick({
     if ($script:live) { Update-Buttons }
 })
 
+$sessionGrid.Add_CellMouseDown({param($sender,$e)
+    if($e.Button -eq [Windows.Forms.MouseButtons]::Right -and $e.RowIndex -ge 0 -and $e.ColumnIndex -ge 0){
+        $sender.ClearSelection(); $sender.CurrentCell=$sender.Rows[$e.RowIndex].Cells[$e.ColumnIndex]
+        $sender.Rows[$e.RowIndex].Selected=$true
+    }
+})
+$sessionMenu.Add_Opening({param($sender,$e)
+    Update-Buttons
+    $point=$sessionGrid.PointToClient([Windows.Forms.Cursor]::Position)
+    if($sessionGrid.HitTest($point.X,$point.Y).RowIndex -lt 0){$e.Cancel=$true}
+})
 $sessionGrid.Add_SortCompare({ param($sender,$e) Compare-GridCells $e })
 $appGrid.Add_SortCompare({ param($sender,$e) Compare-GridCells $e })
 $sessionGrid.Add_ColumnHeaderMouseClick({ param($sender,$e) Sort-GridByHeader $sender $e })
@@ -777,6 +800,38 @@ $reload.Add_Click({
     } catch {Show-Error $_.Exception.Message}
 })
 
+function Prompt-UserCommand([string]$description) {
+    $dialog=New-Object Windows.Forms.Form
+    $dialog.Text='Run PowerShell command as user'; $dialog.Size=New-Object Drawing.Size(720,440)
+    $dialog.StartPosition='CenterParent'; $dialog.MinimumSize=New-Object Drawing.Size(600,380)
+    $label=New-Object Windows.Forms.Label
+    $label.Dock='Top'; $label.Height=100
+    $label.Text="$description`r`nEnter a command (max. 2,000 characters, non-interactive, no secrets)."
+    $inputBox=New-Object Windows.Forms.TextBox
+    $inputBox.Multiline=$true; $inputBox.ScrollBars='Both'; $inputBox.WordWrap=$false; $inputBox.Dock='Fill'
+    $inputBox.Font=New-Object Drawing.Font('Consolas',11); $inputBox.MaxLength=2000
+    $inputBox.Text='whoami; $env:USERNAME; $env:USERPROFILE; (Get-Process -Id $PID).SessionId'
+    $buttons=New-Object Windows.Forms.FlowLayoutPanel; $buttons.Dock='Bottom'; $buttons.Height=45; $buttons.FlowDirection='RightToLeft'
+    $cancel=New-Object Windows.Forms.Button; $cancel.Text='Cancel'; $cancel.DialogResult='Cancel'; $cancel.AutoSize=$true
+    $ok=New-Object Windows.Forms.Button; $ok.Text='Continue'; $ok.DialogResult='OK'; $ok.AutoSize=$true
+    $buttons.Controls.AddRange(@($cancel,$ok)); $dialog.CancelButton=$cancel
+    $dialog.Controls.Add($inputBox); $dialog.Controls.Add($buttons); $dialog.Controls.Add($label)
+    try { if($dialog.ShowDialog($form) -eq 'OK'){return $inputBox.Text} } finally {$dialog.Dispose()}
+}
+function Show-CommandResult([string]$result) {
+    $dialog=New-Object Windows.Forms.Form
+    $dialog.Text='User PowerShell - result'; $dialog.Size=New-Object Drawing.Size(880,620); $dialog.StartPosition='CenterParent'
+    $box=New-Object Windows.Forms.TextBox; $box.Dock='Fill'; $box.Multiline=$true; $box.ReadOnly=$true
+    $box.ScrollBars='Both'; $box.WordWrap=$false; $box.Font=New-Object Drawing.Font('Consolas',10); $box.Text=$result
+    $buttons=New-Object Windows.Forms.FlowLayoutPanel; $buttons.Dock='Bottom'; $buttons.Height=44; $buttons.FlowDirection='RightToLeft'
+    $close=New-Object Windows.Forms.Button; $close.Text='Close'; $close.DialogResult='OK'; $close.AutoSize=$true
+    $copy=New-Object Windows.Forms.Button; $copy.Text='Copy output'; $copy.AutoSize=$true
+    $copy.Add_Click({try{[Windows.Forms.Clipboard]::SetText($box.Text)}catch{Show-Error $_.Exception.Message}})
+    $buttons.Controls.AddRange(@($close,$copy)); $dialog.Controls.Add($box); $dialog.Controls.Add($buttons)
+    $dialog.CancelButton=$close
+    try {[void]$dialog.ShowDialog($form)}finally{$dialog.Dispose()}
+}
+
 function Start-Action([string]$Action) {
     if ($Demo -or $script:work) {return}
     $row=Selected-Tag $sessionGrid
@@ -794,15 +849,31 @@ function Start-Action([string]$Action) {
         if ($s.State -notin @('Active','Connected')) { return }
         $verb='Disconnect this session'
         $notice='This disconnects the user without logging off. Apps remain running, subject to the server session time-limit policy.'
+    } elseif ($Action -eq 'StartPowerShell') {
+        if($s.State -notin @('Active','Connected')){return}
+        $verb='Open Windows PowerShell for this user'
+        $notice='A PowerShell window may appear in the user session. It runs with the selected user identity, not your admin identity. Obtain authorization before proceeding.'
+    } elseif ($Action -eq 'RunPowerShell') {
+        if($s.State -notin @('Active','Connected','Disconnected')){return}
+        Pause-Live; $script:closePending=$false
+        $command=Prompt-UserCommand $description
+        if([string]::IsNullOrWhiteSpace($command)){$script:closePending=$script:connectionsOpen;return}
+        $target.Command=$command
+        $verb='Run the entered PowerShell command as this user'
+        $notice='The command can access or modify the user resources. It runs without a prompt, may take up to 60 seconds, and returns output here. Only run authorized commands. Never enter passwords or secrets.'
     } elseif ($Action -eq 'Logoff') {
         $verb='Log off this session'
     } else { return }
-    Pause-Live
+    Pause-Live; $script:closePending=$false
     if([Windows.Forms.MessageBox]::Show("$verb ?`r`n`r`n$description`r`n`r`n$notice",'Confirm administrative action','YesNo','Warning','Button2') -eq 'Yes') {
         $script:closePending=$false
         Start-Work $Action @($row.Host) $target
-    }
+    } else {$script:closePending=$script:connectionsOpen}
 }
+$startPS.Add_Click({Start-Action 'StartPowerShell'})
+$runPS.Add_Click({Start-Action 'RunPowerShell'})
+$menuDisconnect.Add_Click({Start-Action 'Disconnect'})
+$menuLogoff.Add_Click({Start-Action 'Logoff'})
 $disconnect.Add_Click({Start-Action 'Disconnect'})
 $logoff.Add_Click({Start-Action 'Logoff'})
 $end.Add_Click({Start-Action 'EndProcess'})
@@ -810,7 +881,12 @@ $form.Add_Shown({
     Populate-Groups; $script:populating=$false
     $timer.Start(); Refresh-Snapshot
 })
-$form.Add_FormClosing({
+$form.Add_FormClosing({param($sender,$e)
+    if($script:work -and $script:work.Mode -in @('StartPowerShell','RunPowerShell')){
+        $e.Cancel=$true
+        [void][Windows.Forms.MessageBox]::Show('Wait for the user PowerShell operation and its remote cleanup to finish.','Operation in progress')
+        return
+    }
     $timer.Stop(); $script:live=$false
     if($script:work){
         try {$script:work.PS.Stop()}catch{}
@@ -829,4 +905,5 @@ $form.Add_FormClosing({
 Update-Buttons
 [void]$form.ShowDialog()
 $form.Dispose(); $timer.Dispose()
+
 
